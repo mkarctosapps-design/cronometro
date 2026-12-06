@@ -3,7 +3,8 @@ import { useAuth } from '../context/AuthContext';
 import { isValidRoomCode } from '../utils/roomCode';
 import { db } from '../firebase/config';
 import { doc, getDoc, setDoc, updateDoc, increment } from 'firebase/firestore';
-import { Room, RoomMember } from '../types';
+import { Room } from '../types';
+import { buildRoomMemberPayload } from '../utils/roomHelpers';
 import { X, AlertCircle } from 'lucide-react';
 
 interface JoinRoomModalProps {
@@ -87,38 +88,32 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
         }
       }
 
-      if (roomData.playerCount >= roomData.maxPlayers) {
-        const memberRef = doc(db, 'rooms', cleanCode, 'members', profile.uid);
-        const memberSnap = await getDoc(memberRef);
-        if (!memberSnap.exists()) {
-          setErrorMessage(`A sala atingiu o limite máximo de ${roomData.maxPlayers} jogadores.`);
-          setIsChecking(false);
-          return;
-        }
+      const memberRef = doc(db, 'rooms', cleanCode, 'members', profile.uid);
+      const memberSnap = await getDoc(memberRef);
+
+      if (!memberSnap.exists() && roomData.playerCount >= roomData.maxPlayers) {
+        setErrorMessage(`A sala atingiu o limite máximo de ${roomData.maxPlayers} jogadores.`);
+        setIsChecking(false);
+        return;
       }
 
-      const newMember: RoomMember = {
-        userId: profile.uid,
-        username: profile.username,
-        displayName: profile.displayName,
-        avatarUrl: profile.avatarUrl,
-        avatarFrame: profile.avatarFrame,
-        level: profile.level,
-        isHost: roomData.hostId === profile.uid,
-        status: 'not_ready',
-        lastSeenAt: new Date().toISOString(),
-        joinedAt: new Date().toISOString(),
-      };
+      const newMember = buildRoomMemberPayload(
+        profile,
+        roomData.hostId,
+        memberSnap.exists() ? memberSnap.data() : null
+      );
 
-      await setDoc(doc(db, 'rooms', cleanCode, 'members', profile.uid), newMember);
+      await setDoc(memberRef, newMember);
 
-      try {
-        await updateDoc(roomRef, {
-          playerCount: increment(1),
-          updatedAt: new Date().toISOString(),
-        });
-      } catch {
-        // Soft fail if count update restricted
+      if (!memberSnap.exists()) {
+        try {
+          await updateDoc(roomRef, {
+            playerCount: increment(1),
+            updatedAt: new Date().toISOString(),
+          });
+        } catch {
+          // Soft fail if count update restricted
+        }
       }
 
       onJoined(cleanCode);

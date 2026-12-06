@@ -3,9 +3,21 @@ import { useAuth } from '../context/AuthContext';
 import { Room } from '../types';
 import { getGameModule } from '../games/registry';
 import { db } from '../firebase/config';
-import { collection, query, where, limit, onSnapshot } from 'firebase/firestore';
+import {
+  collection,
+  query,
+  where,
+  limit,
+  onSnapshot,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  increment,
+} from 'firebase/firestore';
 import { formatRoomCodeDisplay } from '../utils/roomCode';
-import { Plus, LogIn, Lock, Search, ArrowRight, Gamepad2 } from 'lucide-react';
+import { buildRoomMemberPayload } from '../utils/roomHelpers';
+import { Plus, LogIn, Lock, Search, ArrowRight, Gamepad2, AlertCircle } from 'lucide-react';
 
 interface RoomsListProps {
   onCreateRoomClick: () => void;
@@ -18,10 +30,12 @@ export const RoomsList: React.FC<RoomsListProps> = ({
   onJoinRoomClick,
   onSelectRoom,
 }) => {
-  const { isGuest } = useAuth();
+  const { isGuest, profile } = useAuth();
   const [rooms, setRooms] = useState<Room[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
+  const [joiningRoomId, setJoiningRoomId] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isGuest) {
@@ -93,6 +107,59 @@ export const RoomsList: React.FC<RoomsListProps> = ({
     }
   }, [isGuest]);
 
+  const handleEnterRoom = async (room: Room) => {
+    setJoinError(null);
+
+    if (room.hasPassword) {
+      onJoinRoomClick(room.code);
+      return;
+    }
+
+    if (isGuest || !profile) {
+      onSelectRoom(room.code);
+      return;
+    }
+
+    setJoiningRoomId(room.id);
+    try {
+      const roomRef = doc(db, 'rooms', room.id);
+      const memberRef = doc(db, 'rooms', room.id, 'members', profile.uid);
+      const memberSnap = await getDoc(memberRef);
+
+      if (!memberSnap.exists() && room.playerCount >= room.maxPlayers) {
+        setJoinError(`A sala "${room.name}" atingiu o limite de ${room.maxPlayers} jogadores.`);
+        setJoiningRoomId(null);
+        return;
+      }
+
+      const memberPayload = buildRoomMemberPayload(
+        profile,
+        room.hostId,
+        memberSnap.exists() ? memberSnap.data() : null
+      );
+
+      await setDoc(memberRef, memberPayload);
+
+      if (!memberSnap.exists()) {
+        try {
+          await updateDoc(roomRef, {
+            playerCount: increment(1),
+            updatedAt: new Date().toISOString(),
+          });
+        } catch {
+          // Non-critical if count update is restricted
+        }
+      }
+
+      onSelectRoom(room.id);
+    } catch (err) {
+      console.error('Error joining open room:', err);
+      setJoinError('Não foi possível entrar na sala agora. Tente novamente.');
+    } finally {
+      setJoiningRoomId(null);
+    }
+  };
+
   const filteredRooms = rooms.filter((r) => {
     const term = searchTerm.toLowerCase();
     return (
@@ -131,6 +198,22 @@ export const RoomsList: React.FC<RoomsListProps> = ({
           </button>
         </div>
       </div>
+
+      {joinError && (
+        <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{joinError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setJoinError(null)}
+            className="font-medium underline cursor-pointer"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
 
       {/* Search */}
       <div className="relative max-w-md">
@@ -175,6 +258,7 @@ export const RoomsList: React.FC<RoomsListProps> = ({
           {filteredRooms.map((room) => {
             const game = getGameModule(room.selectedGameId);
             const isFull = room.playerCount >= room.maxPlayers;
+            const isJoiningThis = joiningRoomId === room.id;
 
             return (
               <div
@@ -231,21 +315,17 @@ export const RoomsList: React.FC<RoomsListProps> = ({
                   </span>
 
                   <button
-                    onClick={() => {
-                      if (room.hasPassword) {
-                        onJoinRoomClick(room.code);
-                      } else {
-                        onSelectRoom(room.code);
-                      }
-                    }}
-                    disabled={isFull && room.status === 'in_game'}
+                    onClick={() => handleEnterRoom(room)}
+                    disabled={isJoiningThis || (isFull && room.status === 'in_game')}
                     className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
-                      isFull
+                      isFull && room.status === 'in_game'
                         ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 cursor-not-allowed'
-                        : 'bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 cursor-pointer'
+                        : 'bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 cursor-pointer disabled:opacity-60'
                     }`}
                   >
-                    {isFull ? (
+                    {isJoiningThis ? (
+                      'Entrando...'
+                    ) : isFull && room.status === 'in_game' ? (
                       'Sala cheia'
                     ) : (
                       <>

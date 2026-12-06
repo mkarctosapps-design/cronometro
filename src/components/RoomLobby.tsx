@@ -1,11 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Room, RoomMember, MatchHistoryItem, TimerMode } from '../types';
 import { GAME_CATALOG, getGameModule } from '../games/registry';
 import { TIMER_MODE_CONFIG, TOLERANCE_OPTIONS } from '../games/stopInTimeLogic';
 import { AvatarWithFrame } from './AvatarWithFrame';
 import { formatRoomCodeDisplay } from '../utils/roomCode';
-import { db, handleFirestoreError, OperationType } from '../firebase/config';
+import {
+  buildRoomMemberPayload,
+  shouldLeaveLobbyOnMemberUpdate,
+  sortRoomMembers,
+  buildInitialStopInTimeMatch,
+} from '../utils/roomHelpers';
+import { db } from '../firebase/config';
 import {
   doc,
   collection,
@@ -13,6 +19,7 @@ import {
   updateDoc,
   deleteDoc,
   setDoc,
+  getDoc,
   increment,
 } from 'firebase/firestore';
 import {
@@ -24,6 +31,7 @@ import {
   UserX,
   Lock,
   Gamepad2,
+  AlertCircle,
 } from 'lucide-react';
 
 interface RoomLobbyProps {
@@ -38,13 +46,24 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
   const [loading, setLoading] = useState(true);
   const [copiedCode, setCopiedCode] = useState(false);
   const [showGamePicker, setShowGamePicker] = useState(false);
+  const [lobbyError, setLobbyError] = useState<string | null>(null);
+  const [isTogglingReady, setIsTogglingReady] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
 
-  const onLeaveRef = React.useRef(onLeave);
+  const onLeaveRef = useRef(onLeave);
   onLeaveRef.current = onLeave;
-  const profileRef = React.useRef(profile);
+  const profileRef = useRef(profile);
   profileRef.current = profile;
+  const wasMemberRef = useRef(false);
+  const autoJoinAttemptedRef = useRef(false);
+  const membersLoadedRef = useRef(false);
 
   useEffect(() => {
+    wasMemberRef.current = false;
+    autoJoinAttemptedRef.current = false;
+    membersLoadedRef.current = false;
+    setLobbyError(null);
+
     const activeProfile = profileRef.current;
     if (isGuest || !activeProfile) {
       const demoRoom: Room = {
@@ -98,14 +117,21 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
       roomRef,
       (docSnap) => {
         if (docSnap.exists()) {
-          setRoom(docSnap.data() as Room);
+          const data = docSnap.data() as Room;
+          if (data.status === 'closed') {
+            onLeaveRef.current();
+            return;
+          }
+          setRoom(data);
         } else {
           onLeaveRef.current();
         }
         setLoading(false);
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, `rooms/${roomId}`);
+        console.error('Room listener error:', error);
+        setLobbyError('Não foi possível sincronizar os dados da sala.');
+        setLoading(false);
       }
     );
 
@@ -113,17 +139,28 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
     const unsubMembers = onSnapshot(
       membersRef,
       (querySnap) => {
-        const playerList = querySnap.docs.map((d) => d.data() as RoomMember);
-        playerList.sort((a, b) => (b.isHost ? 1 : 0) - (a.isHost ? 1 : 0));
+        const playerList = sortRoomMembers(
+          querySnap.docs.map((d) => d.data() as RoomMember)
+        );
+        membersLoadedRef.current = true;
         setMembers(playerList);
 
         const amIMember = playerList.some((m) => m.userId === activeProfile.uid);
-        if (!amIMember && querySnap.docs.length > 0) {
+        if (amIMember) {
+          wasMemberRef.current = true;
+        } else if (
+          shouldLeaveLobbyOnMemberUpdate(
+            wasMemberRef.current,
+            amIMember,
+            querySnap.docs.length
+          )
+        ) {
           onLeaveRef.current();
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.LIST, `rooms/${roomId}/members`);
+        console.error('Members listener error:', error);
+        setLobbyError('Erro ao carregar a lista de jogadores da sala.');
       }
     );
 
@@ -132,6 +169,63 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
       unsubMembers();
     };
   }, [roomId, profile?.uid, isGuest]);
+
+  // Safety net: if user entered an open room (or via ?room=CODE link) without a member doc yet, register them
+  useEffect(() => {
+    if (isGuest || !profile || !room) return;
+    if (!membersLoadedRef.current) return;
+
+    const amIMember = members.some((m) => m.userId === profile.uid);
+    if (amIMember || wasMemberRef.current || autoJoinAttemptedRef.current) return;
+
+    if (room.hasPassword && room.hostId !== profile.uid) {
+      setLobbyError('Esta sala exige senha. Entre pelo botão "Entrar com código".');
+      return;
+    }
+
+    if (members.length >= room.maxPlayers && room.hostId !== profile.uid) {
+      setLobbyError(`A sala atingiu o limite de ${room.maxPlayers} jogadores.`);
+      return;
+    }
+
+    autoJoinAttemptedRef.current = true;
+    const memberRef = doc(db, 'rooms', room.id, 'members', profile.uid);
+
+    (async () => {
+      try {
+        const existingSnap = await getDoc(memberRef);
+        const payload = buildRoomMemberPayload(
+          profile,
+          room.hostId,
+          existingSnap.exists() ? existingSnap.data() : null
+        );
+        await setDoc(memberRef, payload);
+
+        if (!existingSnap.exists()) {
+          await updateDoc(doc(db, 'rooms', room.id), {
+            playerCount: increment(1),
+            updatedAt: new Date().toISOString(),
+          }).catch(() => {});
+        }
+      } catch (err) {
+        console.error('Auto-join member registration failed:', err);
+        setLobbyError('Não foi possível registrar você nesta sala.');
+      }
+    })();
+  }, [isGuest, profile, room, members]);
+
+  // Keep host playerCount synchronized with actual members subcollection length
+  useEffect(() => {
+    if (isGuest || !room || !profile) return;
+    if (room.hostId !== profile.uid) return;
+    if (!membersLoadedRef.current || members.length === 0) return;
+    if (room.playerCount === members.length) return;
+
+    updateDoc(doc(db, 'rooms', room.id), {
+      playerCount: members.length,
+      updatedAt: new Date().toISOString(),
+    }).catch(() => {});
+  }, [isGuest, room, profile, members.length]);
 
   const isHost = Boolean(room && profile && room.hostId === profile.uid);
   const myMember = members.find((m) => m.userId === profile?.uid);
@@ -145,8 +239,10 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
   };
 
   const toggleReady = async () => {
-    if (!profile || !myMember || !room) return;
-    const newStatus = myMember.status === 'ready' ? 'not_ready' : 'ready';
+    if (!profile || !room || isTogglingReady) return;
+    setLobbyError(null);
+
+    const newStatus = myMember?.status === 'ready' ? 'not_ready' : 'ready';
 
     if (isGuest) {
       setMembers((prev) =>
@@ -155,17 +251,29 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
       return;
     }
 
+    setIsTogglingReady(true);
     try {
-      await updateDoc(doc(db, 'rooms', room.id, 'members', profile.uid), {
-        status: newStatus,
-      });
+      const memberRef = doc(db, 'rooms', room.id, 'members', profile.uid);
+      if (!myMember) {
+        const payload = buildRoomMemberPayload(profile, room.hostId, { status: 'ready' });
+        await setDoc(memberRef, payload);
+      } else {
+        await updateDoc(memberRef, {
+          status: newStatus,
+          lastSeenAt: new Date().toISOString(),
+        });
+      }
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `rooms/${room.id}/members/${profile.uid}`);
+      console.error('Failed to update ready status:', err);
+      setLobbyError('Não foi possível atualizar seu status de pronto. Tente novamente.');
+    } finally {
+      setIsTogglingReady(false);
     }
   };
 
   const handleKickPlayer = async (targetUid: string) => {
     if (!room || !isHost || targetUid === profile?.uid) return;
+    setLobbyError(null);
 
     if (isGuest) {
       setMembers((prev) => prev.filter((m) => m.userId !== targetUid));
@@ -175,11 +283,12 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
     try {
       await deleteDoc(doc(db, 'rooms', room.id, 'members', targetUid));
       await updateDoc(doc(db, 'rooms', room.id), {
-        playerCount: increment(-1),
+        playerCount: Math.max(1, members.length - 1),
         updatedAt: new Date().toISOString(),
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `rooms/${room.id}/members/${targetUid}`);
+      console.error('Failed to kick player:', err);
+      setLobbyError('Erro ao expulsar jogador da sala.');
     }
   };
 
@@ -198,7 +307,8 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
       });
       setShowGamePicker(false);
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `rooms/${room.id}`);
+      console.error('Failed to change game:', err);
+      setLobbyError('Erro ao alterar o jogo da sala.');
     }
   };
 
@@ -214,7 +324,8 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
         updatedAt: new Date().toISOString(),
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `rooms/${room.id}`);
+      console.error('Failed to change timer mode:', err);
+      setLobbyError('Erro ao atualizar modo do cronômetro.');
     }
   };
 
@@ -230,30 +341,50 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
         updatedAt: new Date().toISOString(),
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `rooms/${room.id}`);
+      console.error('Failed to change tolerance:', err);
+      setLobbyError('Erro ao atualizar margem de acerto.');
     }
   };
 
   const handleStartGame = async () => {
-    if (!room || !isHost) return;
+    if (!room || !isHost || !profile || isStarting) return;
+    setLobbyError(null);
 
     if (isGuest) {
       setRoom({ ...room, status: 'in_game' });
       return;
     }
 
+    setIsStarting(true);
     try {
-      try {
-        await deleteDoc(doc(db, 'rooms', room.id, 'matches', 'current'));
-      } catch {
-        // Ignore if doc does not exist
+      // Ensure host member document exists before starting match
+      const hostMemberRef = doc(db, 'rooms', room.id, 'members', profile.uid);
+      const hostMemberSnap = await getDoc(hostMemberRef);
+      if (!hostMemberSnap.exists()) {
+        await setDoc(hostMemberRef, buildRoomMemberPayload(profile, room.hostId, { status: 'ready' }));
       }
+
+      const matchRef = doc(db, 'rooms', room.id, 'matches', 'current');
+      try {
+        await deleteDoc(matchRef);
+      } catch {
+        // Ignore if previous match doc did not exist
+      }
+
+      if (room.selectedGameId === 'stop-in-time') {
+        const initialMatch = buildInitialStopInTimeMatch(room, members, profile.uid);
+        await setDoc(matchRef, initialMatch);
+      }
+
       await updateDoc(doc(db, 'rooms', room.id), {
         status: 'in_game',
         updatedAt: new Date().toISOString(),
       });
     } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `rooms/${room.id}`);
+      console.error('Failed to start match:', err);
+      setLobbyError('Não foi possível iniciar a partida. Verifique sua conexão e tente novamente.');
+    } finally {
+      setIsStarting(false);
     }
   };
 
@@ -326,6 +457,8 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
       } catch (err) {
         console.warn('Exit game error:', err);
       }
+    } else {
+      await handleLeaveRoom();
     }
   };
 
@@ -387,6 +520,22 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
 
   return (
     <div className="w-full space-y-6">
+      {lobbyError && (
+        <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{lobbyError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLobbyError(null)}
+            className="font-medium underline cursor-pointer shrink-0"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+
       {/* Room Header Card */}
       <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-6 sm:p-7 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-zinc-100 dark:border-zinc-800/80">
@@ -622,23 +771,31 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
 
           <div className="flex items-center gap-2.5 w-full sm:w-auto">
             <button
+              type="button"
               onClick={toggleReady}
-              className={`flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-medium text-sm border transition-colors cursor-pointer whitespace-nowrap ${
+              disabled={isTogglingReady}
+              className={`flex-1 sm:flex-none px-4 py-2.5 rounded-xl font-medium text-sm border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
                 myMember?.status === 'ready'
                   ? 'border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800'
                   : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
               }`}
             >
-              {myMember?.status === 'ready' ? 'Cancelar pronto' : 'Estou pronto'}
+              {isTogglingReady
+                ? 'Salvando...'
+                : myMember?.status === 'ready'
+                ? 'Cancelar pronto'
+                : 'Estou pronto'}
             </button>
 
             {isHost && (
               <button
+                type="button"
                 onClick={handleStartGame}
-                disabled={!selectedGame?.available}
+                disabled={!selectedGame?.available || isStarting}
                 className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold text-sm shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
               >
-                <Play className="w-4 h-4 fill-white" /> Iniciar partida
+                <Play className="w-4 h-4 fill-white" />{' '}
+                {isStarting ? 'Iniciando...' : 'Iniciar partida'}
               </button>
             )}
           </div>

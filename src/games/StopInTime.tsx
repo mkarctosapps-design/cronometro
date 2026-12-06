@@ -26,6 +26,7 @@ import {
   calculateStopInTimePoints,
   formatSignedDiff,
 } from './stopInTimeLogic';
+import { buildInitialStopInTimeMatch } from '../utils/roomHelpers';
 import {
   Timer,
   Play,
@@ -96,6 +97,8 @@ export const StopInTime: React.FC<GameModuleProps> = ({
   const [turnSecondsLeft, setTurnSecondsLeft] = useState<number>(35);
   const [isSubmittingStop, setIsSubmittingStop] = useState(false);
   const [matchPointsRecorded, setMatchPointsRecorded] = useState<string | null>(null);
+  const [matchLoadError, setMatchLoadError] = useState<string | null>(null);
+  const [loadingTimedOut, setLoadingTimedOut] = useState(false);
 
   const startPerfRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
@@ -103,50 +106,26 @@ export const StopInTime: React.FC<GameModuleProps> = ({
   const botTimeoutRef = useRef<number | null>(null);
 
   const buildInitialMatchState = useCallback(
-    (rematchNumber = 0): StopInTimeMatchState => {
-      const playerOrder = members.map((m) => m.userId);
-      const initialScores: Record<string, number> = {};
-      const initialHits: Record<string, number> = {};
-      playerOrder.forEach((uid) => {
-        initialScores[uid] = 0;
-        initialHits[uid] = 0;
-      });
-
-      return {
-        matchId: `${room.id}_${Date.now()}`,
-        gameId: 'stop-in-time',
-        phase: 'waiting_turn',
-        roundNumber: 1,
-        targetSeconds: generateRoundTargetSeconds(1),
-        toleranceSeconds,
-        timerMode,
-        playerOrder,
-        eliminatedUids: [],
-        currentTurnIndex: 0,
-        activePlayerUid: playerOrder[0] || currentUser.uid,
-        turnDeadlineMs: Date.now() + TURN_TIMEOUT_MS,
-        lastResult: null,
-        lastEvent:
-          rematchNumber > 0
-            ? {
-                id: `ev_${Date.now()}`,
-                type: 'rematch',
-                title: 'Revanche iniciada',
-                message: 'Todos os jogadores voltaram para a arena.',
-              }
-            : null,
-        scores: initialScores,
-        hitsByUid: initialHits,
-        winnerUid: null,
-        rematchCount: rematchNumber,
-        updatedAt: new Date().toISOString(),
-      };
-    },
-    [members, room.id, toleranceSeconds, timerMode, currentUser.uid]
+    (rematchNumber = 0): StopInTimeMatchState =>
+      buildInitialStopInTimeMatch(room, members, currentUser.uid, rematchNumber),
+    [members, room, currentUser.uid]
   );
 
   const buildInitialRef = useRef(buildInitialMatchState);
   buildInitialRef.current = buildInitialMatchState;
+
+  const ensureHostMatchDoc = useCallback(async () => {
+    if (isGuestMode || !isHost) return;
+    setMatchLoadError(null);
+    const matchRef = doc(db, 'rooms', room.id, 'matches', 'current');
+    const init = buildInitialRef.current(0);
+    try {
+      await setDoc(matchRef, init);
+    } catch (err) {
+      console.error('Failed to initialize match doc:', err);
+      setMatchLoadError('Não foi possível criar os dados da partida no servidor.');
+    }
+  }, [isGuestMode, isHost, room.id]);
 
   useEffect(() => {
     if (isGuestMode) {
@@ -154,28 +133,39 @@ export const StopInTime: React.FC<GameModuleProps> = ({
       return;
     }
 
+    setMatchLoadError(null);
+    setLoadingTimedOut(false);
+    const timeoutId = window.setTimeout(() => {
+      setLoadingTimedOut(true);
+    }, 6000);
+
     const matchRef = doc(db, 'rooms', room.id, 'matches', 'current');
     const unsub = onSnapshot(
       matchRef,
       async (snap) => {
         if (snap.exists()) {
+          window.clearTimeout(timeoutId);
+          setLoadingTimedOut(false);
+          setMatchLoadError(null);
           setMatch(snap.data() as StopInTimeMatchState);
         } else if (isHost) {
-          const init = buildInitialRef.current(0);
-          try {
-            await setDoc(matchRef, init);
-          } catch (err) {
-            console.error('Failed to initialize match doc:', err);
-          }
+          await ensureHostMatchDoc();
         }
       },
       (err) => {
         console.error('Match listener error:', err);
+        window.clearTimeout(timeoutId);
+        setMatchLoadError(
+          'Permissão negada ou falha de sincronização ao carregar a partida. Volte ao lobby e entre novamente.'
+        );
       }
     );
 
-    return () => unsub();
-  }, [isGuestMode, room.id, isHost]);
+    return () => {
+      window.clearTimeout(timeoutId);
+      unsub();
+    };
+  }, [isGuestMode, room.id, isHost, ensureHostMatchDoc]);
 
   useEffect(() => {
     if (isGuestMode) return;
@@ -721,9 +711,37 @@ export const StopInTime: React.FC<GameModuleProps> = ({
 
   if (!match) {
     return (
-      <div className="py-20 text-center space-y-3">
-        <div className="w-7 h-7 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto" />
-        <p className="text-sm text-zinc-500">Carregando partida...</p>
+      <div className="py-16 max-w-md mx-auto text-center space-y-4">
+        {matchLoadError || loadingTimedOut ? (
+          <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-6 space-y-4">
+            <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              {matchLoadError || 'A partida está demorando mais que o esperado para sincronizar.'}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {isHost && (
+                <button
+                  type="button"
+                  onClick={ensureHostMatchDoc}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Tentar iniciar novamente
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onExitGame}
+                className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                {isHost ? 'Voltar ao lobby' : 'Sair da partida'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="w-7 h-7 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-sm text-zinc-500">Carregando partida...</p>
+          </>
+        )}
       </div>
     );
   }
@@ -782,7 +800,7 @@ export const StopInTime: React.FC<GameModuleProps> = ({
           onClick={onExitGame}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] hover:bg-zinc-50 dark:hover:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors self-start sm:self-center cursor-pointer"
         >
-          <ArrowLeft className="w-3.5 h-3.5" /> Sair para o lobby
+          <ArrowLeft className="w-3.5 h-3.5" /> {isHost ? 'Voltar ao lobby' : 'Sair da partida'}
         </button>
       </div>
 
@@ -1197,7 +1215,10 @@ export const StopInTime: React.FC<GameModuleProps> = ({
               <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
                 {match.playerOrder.map((uid) => {
                   const m = members.find((item) => item.userId === uid);
-                  if (!m) return null;
+                  const displayName = m?.displayName || (uid === currentUser.uid ? currentUser.displayName : 'Jogador');
+                  const avatarUrl = m?.avatarUrl || '';
+                  const avatarFrame = m?.avatarFrame || 'bronze';
+                  const level = m?.level || 1;
                   const eliminated = match.eliminatedUids.includes(uid);
                   const active = match.activePlayerUid === uid;
                   const hits = match.hitsByUid[uid] || 0;
@@ -1211,10 +1232,10 @@ export const StopInTime: React.FC<GameModuleProps> = ({
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <AvatarWithFrame
-                          avatarUrl={m.avatarUrl}
-                          displayName={m.displayName}
-                          frame={m.avatarFrame}
-                          level={m.level}
+                          avatarUrl={avatarUrl}
+                          displayName={displayName}
+                          frame={avatarFrame}
+                          level={level}
                           size="sm"
                         />
                         <div className="min-w-0">
@@ -1225,7 +1246,7 @@ export const StopInTime: React.FC<GameModuleProps> = ({
                                 : 'text-zinc-900 dark:text-zinc-100'
                             }`}
                           >
-                            {m.displayName} {uid === currentUser.uid && '(Você)'}
+                            {displayName} {uid === currentUser.uid && '(Você)'}
                           </span>
                           <span className="text-[11px] font-mono text-zinc-500 tabular-nums">
                             {hits} acerto(s)

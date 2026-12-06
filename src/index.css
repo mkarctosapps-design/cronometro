@@ -18,10 +18,27 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Esconde qualquer overlay/botão flutuante da Netlify */
-#netlify-drawer,
-[id^="netlify"],
-[class*="netlify-"],
-iframe[src*="netlify"] {
+/* Esconde qualquer overlay, badge ou marca d'água da Netlify */
+netlify-drawer,
+netlify-badge,
+[id*="netlify" i],
+[class*="netlify" i],
+[data-netlify],
+[data-netlify-deploy-id],
+[aria-label*="Netlify" i],
+[title*="Netlify" i],
+iframe[src*="netlify" i],
+a[href*="netlify.com" i] {
   display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  width: 0 !important;
+  height: 0 !important;
+  max-width: 0 !important;
+  max-height: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  position: fixed !important;
+  left: -99999px !important;
+  z-index: -1 !important;
 }
