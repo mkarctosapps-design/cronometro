@@ -1,0 +1,6 @@
+{
+  "name": "TimeDuel",
+  "description": "Plataforma de minijogos multiplayer em tempo real com salas protegidas, lobby ao vivo, perfis evolutivos e arquitetura modular de jogos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

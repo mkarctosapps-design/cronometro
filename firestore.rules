@@ -1,0 +1,197 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isRoomMember(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+    }
+
+    function isRoomHost(roomId) {
+      return get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid;
+    }
+
+    // User profile documents
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn();
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && incoming().uid == request.auth.uid
+        && incoming().username is string
+        && incoming().username.size() >= 3
+        && incoming().username.size() <= 20
+        && incoming().points is number
+        && incoming().level is number
+        && incoming().wins is number
+        && incoming().losses is number;
+
+      allow update: if isOwner(userId)
+        && incoming().uid == userId
+        && incoming().username == existing().username;
+
+      allow delete: if false;
+    }
+
+    // Username registry for uniqueness
+    match /usernames/{username} {
+      allow get: if isSignedIn() && username is string && username.size() >= 3 && username.size() <= 20;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && username is string
+        && username.size() >= 3
+        && username.size() <= 20
+        && username.matches('^[a-z0-9_]+$')
+        && incoming().username == username
+        && incoming().uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Rooms collection
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && resource.data.status in ['waiting', 'in_game'];
+
+      allow create: if isSignedIn()
+        && isValidId(roomId)
+        && incoming().hostId == request.auth.uid
+        && incoming().maxPlayers is number
+        && incoming().maxPlayers >= 2
+        && incoming().maxPlayers <= 5
+        && incoming().status in ['waiting', 'in_game']
+        && incoming().name is string
+        && incoming().name.size() >= 2
+        && incoming().name.size() <= 40
+        && (!('timerMode' in incoming()) || incoming().timerMode in ['hidden', 'hide_after_05s', 'visible'])
+        && (!('toleranceSeconds' in incoming()) || (incoming().toleranceSeconds is number && incoming().toleranceSeconds >= 0.01 && incoming().toleranceSeconds <= 1.0));
+
+      allow update: if isSignedIn() && isValidId(roomId) && (
+        // Host has full control over status, settings, game choice, timerMode, tolerance, closing
+        existing().hostId == request.auth.uid ||
+        // Other players can increment/decrement playerCount when joining or leaving
+        (incoming().diff(existing()).affectedKeys().hasOnly(['playerCount', 'updatedAt']))
+      );
+
+      allow delete: if isSignedIn() && isValidId(roomId) && existing().hostId == request.auth.uid;
+
+      // Subcollection for room players (members)
+      match /members/{memberId} {
+        allow get, list: if isSignedIn() && isValidId(roomId) && isValidId(memberId);
+
+        allow create: if isSignedIn()
+          && isValidId(memberId)
+          && memberId == request.auth.uid
+          && incoming().userId == request.auth.uid
+          && incoming().status in ['ready', 'not_ready', 'playing'];
+
+        allow update: if isSignedIn() && isValidId(memberId) && (
+          // Member can toggle their own status or update heartbeat
+          (memberId == request.auth.uid && incoming().userId == request.auth.uid) ||
+          // Host can update member status
+          isRoomHost(roomId)
+        );
+
+        allow delete: if isSignedIn() && isValidId(memberId) && (
+          // Member can leave room
+          memberId == request.auth.uid ||
+          // Host can kick member
+          isRoomHost(roomId)
+        );
+      }
+
+      // Real-time match state subcollection
+      match /matches/{matchId} {
+        allow get, list: if isSignedIn() && isValidId(roomId) && isValidId(matchId) && isRoomMember(roomId);
+
+        allow create: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(matchId)
+          && isRoomHost(roomId)
+          && incoming().gameId is string
+          && incoming().gameId.size() <= 50
+          && incoming().phase in ['waiting_turn', 'running_turn', 'finished']
+          && incoming().playerOrder is list
+          && incoming().playerOrder.size() >= 1
+          && incoming().playerOrder.size() <= 5
+          && incoming().eliminatedUids is list
+          && incoming().eliminatedUids.size() <= 5;
+
+        allow update: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(matchId)
+          && isRoomMember(roomId)
+          && incoming().gameId == existing().gameId
+          && incoming().phase in ['waiting_turn', 'running_turn', 'finished']
+          && incoming().playerOrder is list
+          && incoming().playerOrder.size() >= 1
+          && incoming().playerOrder.size() <= 5
+          && incoming().eliminatedUids is list
+          && incoming().eliminatedUids.size() <= 5;
+
+        allow delete: if isSignedIn() && isValidId(roomId) && isValidId(matchId) && isRoomHost(roomId);
+      }
+
+      // Server-timestamped turns subcollection (anti-cheat validation)
+      match /turns/{turnId} {
+        allow get, list: if isSignedIn() && isValidId(roomId) && isValidId(turnId) && isRoomMember(roomId);
+
+        allow create: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(turnId)
+          && isRoomMember(roomId)
+          && incoming().playerUid == request.auth.uid
+          && incoming().status == 'running'
+          && incoming().startedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidId(roomId)
+          && isValidId(turnId)
+          && isRoomMember(roomId)
+          && existing().playerUid == request.auth.uid
+          && existing().status == 'running'
+          && incoming().playerUid == existing().playerUid
+          && incoming().startedAt == existing().startedAt
+          && incoming().status == 'stopped'
+          && incoming().stoppedAt == request.time
+          && incoming().clientDurationMs is number
+          && incoming().clientDurationMs >= 0
+          && incoming().clientDurationMs <= 60000
+          && incoming().diff(existing()).affectedKeys().hasOnly(['stoppedAt', 'status', 'clientDurationMs']);
+
+        allow delete: if false;
+      }
+    }
+
+    // Match history records
+    match /matchHistory/{matchId} {
+      allow get: if isSignedIn() && isValidId(matchId);
+      allow list: if isSignedIn() && resource.data.playerUids.hasAny([request.auth.uid]);
+      allow create: if isSignedIn() && isValidId(matchId) && incoming().playerUids.hasAny([request.auth.uid]);
+      allow update, delete: if false;
+    }
+  }
+}

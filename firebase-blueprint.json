@@ -1,0 +1,166 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile with level, experience, points, win/loss stats, and customizable badges/frames.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 20, "pattern": "^[a-zA-Z0-9_]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "avatarId": { "type": "string", "maxLength": 50 },
+        "avatarFrame": { "type": "string", "maxLength": 50 },
+        "profilePin": { "type": "string", "maxLength": 64 },
+        "points": { "type": "number" },
+        "level": { "type": "number" },
+        "wins": { "type": "number" },
+        "losses": { "type": "number" },
+        "correctAnswers": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "points", "level", "wins", "losses"]
+    },
+    "Username": {
+      "title": "Username",
+      "description": "Unique username registry doc keyed by lowercase username to enforce uniqueness.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 3, "maxLength": 20, "pattern": "^[a-zA-Z0-9_]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "uid"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Game room lobby created by a host, protected by password, with max 5 players and timer/tolerance configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "code": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[A-Z0-9]{6}$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "password": { "type": "string", "maxLength": 32 },
+        "hasPassword": { "type": "boolean" },
+        "hostId": { "type": "string", "maxLength": 128 },
+        "hostName": { "type": "string", "maxLength": 50 },
+        "maxPlayers": { "type": "number" },
+        "playerCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["waiting", "in_game", "finished", "closed"] },
+        "selectedGameId": { "type": "string", "maxLength": 50 },
+        "timerMode": { "type": "string", "enum": ["hidden", "hide_after_05s", "visible"] },
+        "toleranceSeconds": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "hasPassword", "hostId", "hostName", "maxPlayers", "playerCount", "status", "selectedGameId"]
+    },
+    "RoomMember": {
+      "title": "RoomMember",
+      "description": "Player inside a room lobby or active match.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 50 },
+        "displayName": { "type": "string", "maxLength": 50 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "avatarFrame": { "type": "string", "maxLength": 50 },
+        "level": { "type": "number" },
+        "isHost": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["ready", "not_ready", "playing"] },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "displayName", "isHost", "status"]
+    },
+    "StopInTimeMatch": {
+      "title": "StopInTimeMatch",
+      "description": "Synchronized real-time state for a Pare no Tempo match inside a room.",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "maxLength": 64 },
+        "gameId": { "type": "string", "maxLength": 50 },
+        "phase": { "type": "string", "enum": ["waiting_turn", "running_turn", "finished"] },
+        "roundNumber": { "type": "number" },
+        "targetSeconds": { "type": "number" },
+        "toleranceSeconds": { "type": "number" },
+        "timerMode": { "type": "string", "enum": ["hidden", "hide_after_05s", "visible"] },
+        "playerOrder": { "type": "array" },
+        "eliminatedUids": { "type": "array" },
+        "currentTurnIndex": { "type": "number" },
+        "activePlayerUid": { "type": "string", "maxLength": 128 },
+        "turnDeadlineMs": { "type": "number" },
+        "lastResult": { "type": "object" },
+        "lastEvent": { "type": "object" },
+        "scores": { "type": "object" },
+        "hitsByUid": { "type": "object" },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "rematchCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "gameId", "phase", "roundNumber", "targetSeconds", "playerOrder", "eliminatedUids", "activePlayerUid"]
+    },
+    "MatchTurn": {
+      "title": "MatchTurn",
+      "description": "Server-timestamped turn attempt record to prevent client timer tampering.",
+      "type": "object",
+      "properties": {
+        "turnId": { "type": "string", "maxLength": 64 },
+        "playerUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["running", "stopped"] },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "stoppedAt": { "type": "string", "format": "date-time" },
+        "clientDurationMs": { "type": "number" }
+      },
+      "required": ["turnId", "playerUid", "status", "startedAt"]
+    },
+    "MatchHistory": {
+      "title": "MatchHistory",
+      "description": "Record of a completed duel or match with results.",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "maxLength": 128 },
+        "roomId": { "type": "string", "maxLength": 64 },
+        "gameId": { "type": "string", "maxLength": 50 },
+        "gameTitle": { "type": "string", "maxLength": 60 },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "winnerName": { "type": "string", "maxLength": 50 },
+        "playerUids": { "type": "array" },
+        "playerSummary": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "roomId", "gameId", "winnerUid", "playerUids"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile documents keyed by Auth UID."
+    },
+    "/usernames/{username}": {
+      "schema": "Username",
+      "description": "Unique username registry doc to ensure no duplicate usernames."
+    },
+    "/rooms/{roomId}": {
+      "schema": "Room",
+      "description": "Multiplayer rooms keyed by roomId or short code."
+    },
+    "/rooms/{roomId}/members/{memberId}": {
+      "schema": "RoomMember",
+      "description": "Subcollection of players joined in the room."
+    },
+    "/rooms/{roomId}/matches/{matchId}": {
+      "schema": "StopInTimeMatch",
+      "description": "Real-time game state for active match inside the room."
+    },
+    "/rooms/{roomId}/turns/{turnId}": {
+      "schema": "MatchTurn",
+      "description": "Server-timestamped turn timing records for anti-cheat validation."
+    },
+    "/matchHistory/{matchId}": {
+      "schema": "MatchHistory",
+      "description": "Match result archives for player stats and history."
+    }
+  }
+}
