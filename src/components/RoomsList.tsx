@@ -2,22 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Room } from '../types';
 import { getGameModule } from '../games/registry';
-import { db, handleFirestoreError, OperationType } from '../firebase/config';
-import { collection, query, where, limit, onSnapshot, getDocs } from 'firebase/firestore';
+import { db } from '../firebase/config';
+import { collection, query, where, limit, onSnapshot } from 'firebase/firestore';
 import { formatRoomCodeDisplay } from '../utils/roomCode';
-import {
-  Users,
-  PlusCircle,
-  LogIn,
-  Lock,
-  Gamepad2,
-  Search,
-  RefreshCw,
-  Sparkles,
-  Play,
-  ArrowRight,
-  Shield,
-} from 'lucide-react';
+import { Plus, LogIn, Lock, Search, ArrowRight, Gamepad2 } from 'lucide-react';
 
 interface RoomsListProps {
   onCreateRoomClick: () => void;
@@ -30,14 +18,13 @@ export const RoomsList: React.FC<RoomsListProps> = ({
   onJoinRoomClick,
   onSelectRoom,
 }) => {
-  const { profile, isGuest } = useAuth();
+  const { isGuest } = useAuth();
   const [rooms, setRooms] = useState<Room[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (isGuest) {
-      // Demo active rooms for guest mode
       setRooms([
         {
           id: 'TDL789',
@@ -76,7 +63,6 @@ export const RoomsList: React.FC<RoomsListProps> = ({
       return;
     }
 
-    // Real-time listener for open rooms
     try {
       const q = query(
         collection(db, 'rooms'),
@@ -87,8 +73,7 @@ export const RoomsList: React.FC<RoomsListProps> = ({
       const unsubscribe = onSnapshot(
         q,
         (snapshot) => {
-          const roomDocs = snapshot.docs.map((doc) => doc.data() as Room);
-          // Sort by latest updated
+          const roomDocs = snapshot.docs.map((docSnap) => docSnap.data() as Room);
           roomDocs.sort(
             (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
           );
@@ -118,71 +103,71 @@ export const RoomsList: React.FC<RoomsListProps> = ({
   });
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-6 animate-in fade-in duration-300">
-      {/* Top Action Bar */}
-      <div className="bg-zinc-900/90 border border-zinc-800 rounded-3xl p-5 sm:p-7 shadow-xl backdrop-blur-xl flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-zinc-100 tracking-tight flex items-center gap-2">
-            <Users className="w-6 h-6 text-emerald-400" /> Salas Multiplayer
+    <div className="w-full space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-zinc-200 dark:border-zinc-800/80">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+            Salas multiplayer
           </h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            Entre em um lobby aberto ou crie sua própria sala com senha e regras personalizadas.
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            Entre em uma sala aberta ou crie seu próprio lobby com código e regras personalizadas.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             onClick={() => onJoinRoomClick()}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-700 bg-zinc-800/80 hover:bg-zinc-700 text-zinc-200 text-xs font-bold transition-colors"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] hover:bg-zinc-50 dark:hover:bg-zinc-900 text-zinc-800 dark:text-zinc-200 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
           >
-            <LogIn className="w-4 h-4 text-emerald-400" /> Entrar com Código
+            <LogIn className="w-4 h-4 text-zinc-500" /> Entrar com código
           </button>
 
           <button
             onClick={onCreateRoomClick}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-zinc-950 text-xs font-black shadow-lg shadow-emerald-500/20 active:scale-98 transition-all"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
           >
-            <PlusCircle className="w-4 h-4" /> Criar Nova Sala
+            <Plus className="w-4 h-4" /> Criar nova sala
           </button>
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Buscar sala por nome, anfitrião ou código..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-zinc-900/80 border border-zinc-800 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-emerald-500 transition-all"
-          />
-        </div>
+      {/* Search */}
+      <div className="relative max-w-md">
+        <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <input
+          type="text"
+          placeholder="Buscar por nome, anfitrião ou código..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 dark:placeholder-zinc-500 outline-none focus:border-indigo-500 transition-colors"
+        />
       </div>
 
       {/* Rooms Grid */}
       {loading ? (
-        <div className="py-20 text-center space-y-3">
-          <div className="w-8 h-8 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs text-zinc-500">Sincronizando salas disponíveis...</p>
+        <div className="py-16 text-center space-y-3">
+          <div className="w-7 h-7 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-zinc-500">Carregando salas disponíveis...</p>
         </div>
       ) : filteredRooms.length === 0 ? (
-        <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-3xl p-10 text-center space-y-4">
-          <div className="w-16 h-16 rounded-2xl bg-zinc-800/80 flex items-center justify-center mx-auto text-zinc-500">
-            <Gamepad2 className="w-8 h-8" />
+        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-12 text-center space-y-4">
+          <div className="w-12 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center mx-auto text-zinc-400">
+            <Gamepad2 className="w-6 h-6" />
           </div>
-          <div>
-            <h3 className="text-base font-bold text-zinc-200">Nenhuma sala aberta no momento</h3>
-            <p className="text-xs text-zinc-500 max-w-sm mx-auto mt-1">
-              Seja o pioneiro! Crie uma sala, compartilhe o código com amigos e comece a duelar.
+          <div className="space-y-1">
+            <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+              Nenhuma sala aberta no momento
+            </h3>
+            <p className="text-sm text-zinc-500 max-w-sm mx-auto">
+              Crie uma sala agora e compartilhe o código com seus amigos para iniciar o duelo.
             </p>
           </div>
           <button
             onClick={onCreateRoomClick}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-xs transition-colors"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition-colors cursor-pointer"
           >
-            <PlusCircle className="w-4 h-4" /> Criar Sala Agora
+            <Plus className="w-4 h-4" /> Criar sala agora
           </button>
         </div>
       ) : (
@@ -194,63 +179,56 @@ export const RoomsList: React.FC<RoomsListProps> = ({
             return (
               <div
                 key={room.id}
-                className="bg-zinc-900/90 border border-zinc-800 hover:border-zinc-700/80 rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition-all group hover:shadow-lg hover:shadow-emerald-500/5 space-y-4"
+                className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] hover:border-zinc-300 dark:hover:border-zinc-700 p-5 flex flex-col justify-between gap-5 transition-colors"
               >
-                <div>
+                <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-1">
+                    <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <h3 className="text-base font-bold text-zinc-100 group-hover:text-emerald-400 transition-colors">
+                        <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">
                           {room.name}
                         </h3>
                         {room.hasPassword && (
-                          <span
-                            className="text-amber-400"
-                            title="Protegida por senha"
-                          >
+                          <span title="Protegida por senha" className="text-amber-500 shrink-0">
                             <Lock className="w-3.5 h-3.5" />
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-zinc-400">
-                        Anfitrião: <span className="text-zinc-300 font-medium">{room.hostName}</span>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        Anfitrião: <span className="text-zinc-700 dark:text-zinc-300 font-medium">{room.hostName}</span>
                       </p>
                     </div>
 
-                    {/* Room Code Pill */}
-                    <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-800 text-emerald-400 shrink-0">
+                    <span className="font-mono text-xs font-semibold text-zinc-600 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-900 px-2.5 py-1 rounded-lg shrink-0">
                       {formatRoomCodeDisplay(room.code)}
                     </span>
                   </div>
 
-                  {/* Game & Status Info */}
-                  <div className="flex items-center gap-2 pt-3">
-                    <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-300">
-                      <span>{game?.icon || '🎮'}</span>
-                      <span className="font-medium truncate">{game?.title || 'Minijogo'}</span>
-                    </div>
-
+                  {/* Unboxed Metadata */}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                    <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                      {game?.title || 'Minijogo'}
+                    </span>
+                    <span aria-hidden="true">·</span>
                     <span
-                      className={`text-[10px] font-bold px-2 py-1 rounded-lg uppercase tracking-wider ${
+                      className={
                         room.status === 'in_game'
-                          ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-                          : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                      }`}
+                          ? 'text-amber-600 dark:text-amber-400 font-medium'
+                          : 'text-emerald-600 dark:text-emerald-400 font-medium'
+                      }
                     >
-                      {room.status === 'in_game' ? 'Partida em Andamento' : 'Lobby Aberto'}
+                      {room.status === 'in_game' ? 'Partida em andamento' : 'Lobby aberto'}
                     </span>
                   </div>
                 </div>
 
-                {/* Footer with capacity and Join Button */}
-                <div className="flex items-center justify-between pt-2 border-t border-zinc-800/80">
-                  <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-                    <Users className="w-3.5 h-3.5" />
-                    <span>
-                      <strong className="text-zinc-200 font-mono">{room.playerCount}</strong>/
-                      <span className="font-mono">{room.maxPlayers}</span> jogadores
-                    </span>
-                  </div>
+                <div className="flex items-center justify-between pt-4 border-t border-zinc-100 dark:border-zinc-800/80">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+                    <strong className="text-zinc-900 dark:text-zinc-100 font-mono">
+                      {room.playerCount}
+                    </strong>
+                    /{room.maxPlayers} jogadores
+                  </span>
 
                   <button
                     onClick={() => {
@@ -261,17 +239,17 @@ export const RoomsList: React.FC<RoomsListProps> = ({
                       }
                     }}
                     disabled={isFull && room.status === 'in_game'}
-                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
                       isFull
-                        ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
-                        : 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950 shadow-sm'
+                        ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 cursor-not-allowed'
+                        : 'bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 cursor-pointer'
                     }`}
                   >
                     {isFull ? (
-                      'Sala Cheia'
+                      'Sala cheia'
                     ) : (
                       <>
-                        Entrar na Sala <ArrowRight className="w-3.5 h-3.5" />
+                        Entrar na sala <ArrowRight className="w-3.5 h-3.5" />
                       </>
                     )}
                   </button>

@@ -1,21 +1,7 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { AvatarWithFrame } from './AvatarWithFrame';
-import { calculateLevel } from '../utils/levels';
-import { 
-  Zap, 
-  Users, 
-  Gamepad2, 
-  User, 
-  LogOut, 
-  LogIn, 
-  Sun, 
-  Moon, 
-  Flame,
-  Shield,
-  Menu,
-  X
-} from 'lucide-react';
+import { LogOut, Sun, Moon, Menu, X } from 'lucide-react';
 
 interface NavbarProps {
   currentView: 'rooms' | 'catalog' | 'profile' | 'lobby';
@@ -24,100 +10,99 @@ interface NavbarProps {
   onToggleTheme: () => void;
 }
 
+export const GoogleLogo: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
+  <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="#4285F4"
+      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+    />
+  </svg>
+);
+
 export const Navbar: React.FC<NavbarProps> = ({
   currentView,
   onNavigate,
   isDarkMode,
   onToggleTheme,
 }) => {
-  const { user, profile, logout, loginWithGoogle, loginAsGuest, isGuest } = useAuth();
+  const { profile, logout, loginWithGoogle, isSigningIn } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
-  const levelInfo = profile ? calculateLevel(profile.points) : null;
-
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-        {/* Brand Logo */}
+    <header className="sticky top-0 z-40 w-full border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/85 dark:bg-[#09090B]/85 backdrop-blur-md">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        {/* Zone 1: Single-line Brand Wordmark */}
         <button
           onClick={() => onNavigate('rooms')}
-          className="flex items-center gap-2.5 group cursor-pointer focus:outline-none"
+          className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-md"
         >
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 p-0.5 shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform">
-            <div className="w-full h-full bg-zinc-950 rounded-[14px] flex items-center justify-center">
-              <Zap className="w-5 h-5 text-emerald-400 group-hover:rotate-12 transition-transform" />
-            </div>
-          </div>
-          <div className="text-left">
-            <span className="text-lg font-black tracking-tight text-zinc-100 flex items-center gap-1">
-              Time<span className="text-emerald-400">Duel</span>
-            </span>
-            <span className="text-[10px] text-zinc-400 tracking-wider uppercase font-semibold block -mt-1">
-              Arena Multiplayer
-            </span>
-          </div>
+          Time<span className="text-indigo-600 dark:text-indigo-400">Duel</span>
         </button>
 
-        {/* Desktop Nav Links */}
-        <nav className="hidden md:flex items-center gap-1 bg-zinc-900/60 p-1 rounded-2xl border border-zinc-800/80">
+        {/* Zone 2: Clean typographic navigation links */}
+        <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
           <button
             onClick={() => onNavigate('rooms')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
               currentView === 'rooms' || currentView === 'lobby'
-                ? 'bg-zinc-800 text-emerald-400 shadow-sm'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'border-indigo-600 dark:border-indigo-400 text-zinc-900 dark:text-zinc-100 font-semibold'
+                : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
-            <Users className="w-3.5 h-3.5" /> Salas & Lobbies
+            Salas
           </button>
 
           <button
             onClick={() => onNavigate('catalog')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
               currentView === 'catalog'
-                ? 'bg-zinc-800 text-emerald-400 shadow-sm'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'border-indigo-600 dark:border-indigo-400 text-zinc-900 dark:text-zinc-100 font-semibold'
+                : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
-            <Gamepad2 className="w-3.5 h-3.5" /> Catálogo de Jogos
+            Catálogo
           </button>
 
           <button
             onClick={() => onNavigate('profile')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors cursor-pointer ${
               currentView === 'profile'
-                ? 'bg-zinc-800 text-emerald-400 shadow-sm'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'border-indigo-600 dark:border-indigo-400 text-zinc-900 dark:text-zinc-100 font-semibold'
+                : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
-            <User className="w-3.5 h-3.5" /> Meu Perfil
+            Perfil
           </button>
         </nav>
 
-        {/* Right Actions & User Profile */}
-        <div className="flex items-center gap-3">
-          {/* Theme Toggle */}
+        {/* Zone 3: Primary Action & Theme Switch */}
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
             onClick={onToggleTheme}
             aria-label="Alternar tema claro ou escuro"
-            className="p-2 rounded-xl text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 border border-zinc-800 transition-colors"
+            className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 transition-colors cursor-pointer"
             title={isDarkMode ? 'Mudar para Tema Claro' : 'Mudar para Tema Escuro'}
           >
-            {isDarkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-indigo-400" />}
+            {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
 
           {profile ? (
-            <div className="flex items-center gap-2.5">
-              {/* Points Badge */}
-              <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-mono font-bold text-amber-400">
-                <Flame className="w-3.5 h-3.5 fill-amber-400" />
-                <span>{profile.points} XP</span>
-              </div>
-
-              {/* Clickable Profile Avatar Button */}
+            <div className="flex items-center gap-2">
               <button
                 onClick={() => onNavigate('profile')}
-                className="flex items-center gap-2 p-1 pl-1.5 pr-2 rounded-2xl bg-zinc-900/80 hover:bg-zinc-850 border border-zinc-800 hover:border-zinc-700 transition-all text-left"
+                className="flex items-center gap-2.5 pl-1 pr-2.5 py-1 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800/70 transition-colors text-left cursor-pointer"
               >
                 <AvatarWithFrame
                   avatarUrl={profile.avatarUrl}
@@ -127,111 +112,87 @@ export const Navbar: React.FC<NavbarProps> = ({
                   size="sm"
                   showBadge={true}
                 />
-                <div className="hidden lg:block text-left">
-                  <span className="text-xs font-bold text-zinc-200 block truncate max-w-[100px]">
+                <div className="hidden lg:block">
+                  <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 block truncate max-w-[110px]">
                     {profile.displayName}
                   </span>
-                  <span className="text-[10px] font-mono text-emerald-400 block -mt-0.5">
-                    Nível {profile.level}
+                  <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 block -mt-0.5 tabular-nums">
+                    Nível {profile.level} · {profile.points} XP
                   </span>
                 </div>
               </button>
 
-              {/* Logout Button */}
               <button
                 onClick={logout}
                 aria-label="Sair da conta"
-                className="p-2 rounded-xl text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 border border-zinc-800 transition-colors"
-                title="Desconectar"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                title="Sair"
               >
                 <LogOut className="w-4 h-4" />
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={loginAsGuest}
-                className="hidden sm:inline-flex px-3 py-2 rounded-xl text-xs font-bold text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 border border-zinc-800 transition-colors"
-              >
-                Visitante
-              </button>
-
-              <button
-                onClick={loginWithGoogle}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-zinc-950 font-black text-xs shadow-lg shadow-emerald-500/20 active:scale-95 transition-all"
-              >
-                <LogIn className="w-3.5 h-3.5" /> Entrar com Google
-              </button>
-            </div>
+            <button
+              onClick={loginWithGoogle}
+              disabled={isSigningIn}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 font-semibold text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              <GoogleLogo className="w-3.5 h-3.5" />
+              {isSigningIn ? 'Conectando...' : 'Entrar com Google'}
+            </button>
           )}
 
-          {/* Mobile Menu Toggle */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Abrir menu de navegação"
-            className="md:hidden p-2 rounded-xl text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 border border-zinc-800"
+            className="md:hidden w-9 h-9 rounded-lg flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-zinc-800 bg-zinc-950 p-4 space-y-2 animate-in slide-in-from-top duration-200">
+        <div className="md:hidden border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#09090B] px-4 py-3 flex items-center justify-around text-sm font-medium">
           <button
             onClick={() => {
               onNavigate('rooms');
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-bold ${
-              currentView === 'rooms'
-                ? 'bg-zinc-800 text-emerald-400'
-                : 'text-zinc-400 hover:bg-zinc-900'
+            className={`px-3 py-2 rounded-lg ${
+              currentView === 'rooms' || currentView === 'lobby'
+                ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
+                : 'text-zinc-600 dark:text-zinc-400'
             }`}
           >
-            <Users className="w-4 h-4" /> Salas & Lobbies
+            Salas
           </button>
-
           <button
             onClick={() => {
               onNavigate('catalog');
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-bold ${
+            className={`px-3 py-2 rounded-lg ${
               currentView === 'catalog'
-                ? 'bg-zinc-800 text-emerald-400'
-                : 'text-zinc-400 hover:bg-zinc-900'
+                ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
+                : 'text-zinc-600 dark:text-zinc-400'
             }`}
           >
-            <Gamepad2 className="w-4 h-4" /> Catálogo de Jogos
+            Catálogo
           </button>
-
           <button
             onClick={() => {
               onNavigate('profile');
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-xs font-bold ${
+            className={`px-3 py-2 rounded-lg ${
               currentView === 'profile'
-                ? 'bg-zinc-800 text-emerald-400'
-                : 'text-zinc-400 hover:bg-zinc-900'
+                ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
+                : 'text-zinc-600 dark:text-zinc-400'
             }`}
           >
-            <User className="w-4 h-4" /> Meu Perfil
+            Perfil
           </button>
-
-          {!profile && (
-            <button
-              onClick={() => {
-                loginAsGuest();
-                setMobileMenuOpen(false);
-              }}
-              className="w-full py-2.5 rounded-xl border border-zinc-800 text-xs font-bold text-zinc-300 hover:bg-zinc-900 text-center"
-            >
-              Testar no Modo Visitante
-            </button>
-          )}
         </div>
       )}
     </header>

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { AvatarWithFrame } from './AvatarWithFrame';
-import { Sparkles, Shield, User, Lock, CheckCircle2, AlertCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 
 const AVATAR_OPTIONS = [
   { id: 'chronos', label: 'Cronos', seed: 'chronos' },
@@ -13,7 +13,7 @@ const AVATAR_OPTIONS = [
 ];
 
 export const UsernameSetupModal: React.FC = () => {
-  const { user, registerUsername } = useAuth();
+  const { user, registerUsername, logout } = useAuth();
   const [username, setUsername] = useState('');
   const [pin, setPin] = useState('');
   const [selectedAvatarSeed, setSelectedAvatarSeed] = useState(
@@ -55,21 +55,25 @@ export const UsernameSetupModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-lg bg-zinc-900 border border-zinc-800 rounded-3xl shadow-2xl p-6 sm:p-8 space-y-6 text-zinc-100">
-        {/* Header */}
-        <div className="text-center space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold uppercase tracking-wider">
-            <Sparkles className="w-3.5 h-3.5" /> Boas-vindas ao TimeDuel
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+      <div className="w-full max-w-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl p-6 sm:p-8 space-y-6 text-zinc-900 dark:text-zinc-100">
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-xl font-bold tracking-tight">Configure seu perfil</h2>
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              Escolha um nome de usuário único para entrar nas salas.
+            </p>
           </div>
-          <h2 className="text-2xl font-black tracking-tight text-zinc-100">Configure seu Perfil</h2>
-          <p className="text-xs sm:text-sm text-zinc-400">
-            Defina sua identidade única para duelar nas salas multiplayer.
-          </p>
+          <button
+            type="button"
+            onClick={logout}
+            className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer"
+          >
+            Trocar conta
+          </button>
         </div>
 
-        {/* Live Preview Card */}
-        <div className="flex items-center gap-4 p-4 rounded-2xl bg-zinc-950/60 border border-zinc-800/80">
+        <div className="flex items-center gap-4 p-4 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
           <AvatarWithFrame
             avatarUrl={previewAvatarUrl}
             displayName={username || user?.displayName || 'Duelista'}
@@ -78,46 +82,39 @@ export const UsernameSetupModal: React.FC = () => {
             size="lg"
           />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
-              <span className="font-bold text-base text-zinc-100 truncate">
-                {user?.displayName || 'Novo Duelista'}
-              </span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30 shrink-0">
-                Novato
-              </span>
-            </div>
-            <p className="text-xs font-mono text-emerald-400 truncate mt-0.5">
+            <span className="font-semibold text-base block truncate">
+              {user?.displayName || 'Novo Duelista'}
+            </span>
+            <p className="text-xs font-mono text-indigo-600 dark:text-indigo-400 truncate mt-0.5">
               @{username.toLowerCase() || 'seunome'}
             </p>
-            <p className="text-[11px] text-zinc-500 mt-1">Nível 1 • Moldura Bronze Inicial • 0 pts</p>
+            <p className="text-xs text-zinc-500 mt-1">Nível 1 · Moldura Bronze</p>
           </div>
         </div>
 
-        {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Avatar Selector */}
           <div>
-            <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-2">
-              Escolha seu Avatar
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-2">
+              Avatar
             </label>
             <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
               {user?.photoURL && (
                 <button
                   type="button"
                   onClick={() => setSelectedAvatarSeed('google')}
-                  className={`p-1.5 rounded-xl border flex flex-col items-center justify-center transition-all ${
+                  className={`p-1.5 rounded-xl border flex flex-col items-center justify-center transition-colors cursor-pointer ${
                     selectedAvatarSeed === 'google'
-                      ? 'border-emerald-400 bg-emerald-500/10 ring-2 ring-emerald-400/30'
-                      : 'border-zinc-800 bg-zinc-800/40 hover:border-zinc-700'
+                      ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-500/10'
+                      : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
                   }`}
-                  title="Foto do Google"
                 >
                   <img
                     src={user.photoURL}
                     alt="Google"
+                    referrerPolicy="no-referrer"
                     className="w-8 h-8 rounded-full object-cover"
                   />
-                  <span className="text-[9px] text-zinc-400 mt-1">Google</span>
+                  <span className="text-[10px] text-zinc-500 mt-1">Google</span>
                 </button>
               )}
               {AVATAR_OPTIONS.map((opt) => (
@@ -125,18 +122,19 @@ export const UsernameSetupModal: React.FC = () => {
                   key={opt.id}
                   type="button"
                   onClick={() => setSelectedAvatarSeed(opt.seed)}
-                  className={`p-1.5 rounded-xl border flex flex-col items-center justify-center transition-all ${
+                  className={`p-1.5 rounded-xl border flex flex-col items-center justify-center transition-colors cursor-pointer ${
                     selectedAvatarSeed === opt.seed
-                      ? 'border-emerald-400 bg-emerald-500/10 ring-2 ring-emerald-400/30'
-                      : 'border-zinc-800 bg-zinc-800/40 hover:border-zinc-700'
+                      ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-500/10'
+                      : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700'
                   }`}
                 >
                   <img
                     src={`https://api.dicebear.com/7.x/bottts/svg?seed=${opt.seed}`}
                     alt={opt.label}
+                    referrerPolicy="no-referrer"
                     className="w-8 h-8"
                   />
-                  <span className="text-[9px] text-zinc-400 mt-1 truncate max-w-full">
+                  <span className="text-[10px] text-zinc-500 mt-1 truncate max-w-full">
                     {opt.label}
                   </span>
                 </button>
@@ -144,18 +142,17 @@ export const UsernameSetupModal: React.FC = () => {
             </div>
           </div>
 
-          {/* Username Input */}
           <div>
             <label
               htmlFor="username-input"
-              className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5"
+              className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5"
             >
-              Nome de Usuário Único <span className="text-emerald-400">*</span>
+              Nome de usuário único
             </label>
             <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
-                <span className="font-mono font-bold text-emerald-400">@</span>
-              </div>
+              <span className="absolute inset-y-0 left-3.5 flex items-center font-mono text-sm text-zinc-400">
+                @
+              </span>
               <input
                 id="username-input"
                 type="text"
@@ -163,64 +160,50 @@ export const UsernameSetupModal: React.FC = () => {
                 value={username}
                 onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
                 maxLength={20}
-                placeholder="ex: cronos_master"
-                className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-zinc-950/80 border border-zinc-700/80 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 text-sm font-mono text-zinc-100 placeholder-zinc-500 transition-all outline-none"
+                placeholder="cronos_master"
+                className="w-full pl-8 pr-4 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-indigo-500 text-sm font-mono outline-none"
               />
             </div>
-            <p className="text-[11px] text-zinc-500 mt-1">
-              3 a 20 caracteres alfanuméricos e sublinhado (_). Esse nome será seu identificador único.
+            <p className="text-xs text-zinc-500 mt-1">
+              3 a 20 caracteres (letras minúsculas, números e _).
             </p>
           </div>
 
-          {/* Optional PIN / Password for profile */}
           <div>
             <label
               htmlFor="pin-input"
-              className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5"
+              className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5"
             >
-              Senha / PIN do Perfil <span className="text-zinc-500 font-normal lowercase">(opcional)</span>
+              Senha / PIN do perfil <span className="text-zinc-400 font-normal">(opcional)</span>
             </label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
-                <Lock className="w-4 h-4 text-zinc-400" />
-              </div>
-              <input
-                id="pin-input"
-                type="password"
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                maxLength={32}
-                placeholder="Defina um PIN ou senha pessoal"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-zinc-950/80 border border-zinc-700/80 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 text-sm text-zinc-100 placeholder-zinc-500 transition-all outline-none"
-              />
-            </div>
-            <p className="text-[11px] text-zinc-500 mt-1">
-              Camada extra para proteger edições de configurações e salas exclusivas.
-            </p>
+            <input
+              id="pin-input"
+              type="password"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              maxLength={32}
+              placeholder="Defina uma senha pessoal opcional"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-indigo-500 text-sm outline-none"
+            />
           </div>
 
-          {/* Error Message */}
           {errorMessage && (
-            <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs animate-in fade-in duration-200">
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMessage}</span>
             </div>
           )}
 
-          {/* Submit Button */}
           <button
             type="submit"
             disabled={isSubmitting || username.trim().length < 3}
-            className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 font-bold text-sm shadow-lg shadow-emerald-500/20 active:scale-98 transition-all flex items-center justify-center gap-2"
+            className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold text-sm shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             {isSubmitting ? (
-              <span className="flex items-center gap-2">
-                <span className="w-4 h-4 border-2 border-zinc-950 border-t-transparent rounded-full animate-spin" />
-                Validando nome e salvando...
-              </span>
+              'Validando e salvando...'
             ) : (
               <>
-                <CheckCircle2 className="w-4 h-4" /> Criar Perfil e Entrar no TimeDuel
+                <CheckCircle2 className="w-4 h-4" /> Criar perfil e entrar
               </>
             )}
           </button>

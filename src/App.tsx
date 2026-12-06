@@ -9,19 +9,35 @@ import { CreateRoomModal } from './components/CreateRoomModal';
 import { JoinRoomModal } from './components/JoinRoomModal';
 import { UsernameSetupModal } from './components/UsernameSetupModal';
 import { LandingHero } from './components/LandingHero';
-import { Zap, Heart, Shield } from 'lucide-react';
+import { Timer } from 'lucide-react';
 
 function MainLayout() {
-  const { user, profile, loading, needsUsernameSetup, authReady } = useAuth();
+  const { profile, loading, needsUsernameSetup, authReady } = useAuth();
   const [currentView, setCurrentView] = useState<'rooms' | 'catalog' | 'profile' | 'lobby'>('rooms');
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedCatalogGameId, setSelectedCatalogGameId] = useState<string>('stop-in-time');
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const [prefilledJoinCode, setPrefilledJoinCode] = useState<string>('');
-  const [isDarkMode, setIsDarkMode] = useState(true);
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    const saved = window.localStorage.getItem('timeduel_theme');
+    return saved ? saved === 'dark' : true;
+  });
 
-  // Read URL query parameter ?autostart=1 or room code
+  // Sync `.dark` class on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isDarkMode) {
+      root.classList.add('dark');
+      window.localStorage.setItem('timeduel_theme', 'dark');
+    } else {
+      root.classList.remove('dark');
+      window.localStorage.setItem('timeduel_theme', 'light');
+    }
+  }, [isDarkMode]);
+
+  // Read URL query parameter ?room=CODE
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const roomParam = params.get('room');
@@ -67,22 +83,17 @@ function MainLayout() {
 
   if (!authReady || loading) {
     return (
-      <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center space-y-4 text-zinc-100">
-        <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-          <Zap className="w-6 h-6 animate-pulse" />
+      <div className="min-h-screen bg-zinc-50 dark:bg-[#09090B] flex flex-col items-center justify-center gap-3 text-zinc-900 dark:text-zinc-100">
+        <div className="w-10 h-10 rounded-xl bg-zinc-900 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+          <Timer className="w-5 h-5 animate-spin" />
         </div>
-        <p className="text-sm font-medium text-zinc-400">Inicializando TimeDuel...</p>
+        <p className="text-sm font-medium text-zinc-600 dark:text-zinc-400">Carregando TimeDuel...</p>
       </div>
     );
   }
 
   return (
-    <div
-      className={`min-h-screen flex flex-col transition-colors duration-200 ${
-        isDarkMode ? 'bg-zinc-950 text-zinc-100' : 'bg-zinc-100 text-zinc-900'
-      }`}
-    >
-      {/* Navigation Bar */}
+    <div className="min-h-screen flex flex-col bg-zinc-50 text-zinc-900 dark:bg-[#09090B] dark:text-zinc-100 transition-colors duration-200">
       <Navbar
         currentView={currentView}
         onNavigate={(view) => {
@@ -93,9 +104,7 @@ function MainLayout() {
         onToggleTheme={toggleTheme}
       />
 
-      {/* Main Content Area */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        {/* If user is not logged in and not in guest mode, offer Hero view */}
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
         {!profile ? (
           <LandingHero onExploreClick={() => setCurrentView('rooms')} />
         ) : (
@@ -123,7 +132,6 @@ function MainLayout() {
         )}
       </main>
 
-      {/* Modals */}
       <CreateRoomModal
         isOpen={isCreateModalOpen}
         initialGameId={selectedCatalogGameId}
@@ -138,21 +146,16 @@ function MainLayout() {
         onJoined={handleRoomJoined}
       />
 
-      {/* Mandatory First-Time Username Setup */}
       {needsUsernameSetup && <UsernameSetupModal />}
 
-      {/* Footer */}
-      <footer className="w-full border-t border-zinc-800/60 py-6 text-center text-xs text-zinc-500">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <footer className="w-full border-t border-zinc-200/80 dark:border-zinc-800/70 py-6 text-xs text-zinc-500 dark:text-zinc-500">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-zinc-400">TimeDuel</span>
-            <span>• Plataforma Multiplayer de Minijogos</span>
+            <span className="font-semibold text-zinc-800 dark:text-zinc-300">TimeDuel</span>
+            <span aria-hidden="true">·</span>
+            <span>Duelos multiplayer em tempo real</span>
           </div>
-          <div className="flex items-center gap-4 text-[11px] text-zinc-500 font-mono">
-            <span>Firebase Auth & Firestore Realtime</span>
-            <span>•</span>
-            <span>Arquitetura Modular Plugável</span>
-          </div>
+          <span className="text-zinc-500">Salas privadas · Perfil evolutivo</span>
         </div>
       </footer>
     </div>

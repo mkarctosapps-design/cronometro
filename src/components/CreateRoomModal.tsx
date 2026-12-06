@@ -6,7 +6,7 @@ import { TIMER_MODE_CONFIG, TOLERANCE_OPTIONS } from '../games/stopInTimeLogic';
 import { db } from '../firebase/config';
 import { doc, setDoc } from 'firebase/firestore';
 import { Room, RoomMember, TimerMode } from '../types';
-import { PlusCircle, Lock, Users, X, Check, Timer, Crosshair } from 'lucide-react';
+import { X, Check } from 'lucide-react';
 
 interface CreateRoomModalProps {
   isOpen: boolean;
@@ -51,13 +51,14 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
 
     setIsSubmitting(true);
     const roomCode = generateRoomCode();
-    const hasPassword = Boolean(password.trim());
+    const cleanPassword = password.trim();
+    const hasPassword = Boolean(cleanPassword);
 
     const newRoom: Room = {
       id: roomCode,
       code: roomCode,
       name,
-      password: hasPassword ? password.trim() : undefined,
+      ...(hasPassword ? { password: cleanPassword } : {}),
       hasPassword,
       hostId: profile.uid,
       hostName: profile.displayName,
@@ -100,98 +101,90 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-zinc-900 border border-zinc-800 rounded-3xl shadow-2xl p-6 sm:p-7 space-y-5 text-zinc-100">
-        <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-              <PlusCircle className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-lg font-bold text-zinc-100">Criar Nova Sala</h3>
-              <p className="text-xs text-zinc-400">Configure seu lobby de duelo multiplayer</p>
-            </div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl p-6 space-y-5 text-zinc-900 dark:text-zinc-100">
+        <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800">
+          <div>
+            <h3 className="text-lg font-semibold">Criar nova sala</h3>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Configure código, senha e regras do cronômetro
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar modal de criar sala"
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 transition-colors"
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Room Name */}
           <div>
             <label
               htmlFor="create-room-name"
-              className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5"
+              className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5"
             >
-              Nome da Sala <span className="text-emerald-400">*</span>
+              Nome da sala
             </label>
             <input
               id="create-room-name"
               type="text"
               required
               maxLength={40}
-              placeholder="ex: Duelo dos Mestres, Arena do Tempo"
+              placeholder="ex: Arena dos Mestres"
               value={roomName}
               onChange={(e) => setRoomName(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-700/80 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition-all"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-indigo-500 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 outline-none"
             />
           </div>
 
-          {/* Password (Optional) */}
           <div>
             <label
               htmlFor="create-room-password"
-              className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5"
+              className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5"
             >
-              <Lock className="w-3.5 h-3.5 text-zinc-400" /> Senha da Sala{' '}
-              <span className="text-zinc-500 font-normal lowercase">(opcional)</span>
+              Senha da sala <span className="text-zinc-400 font-normal">(opcional)</span>
             </label>
             <input
               id="create-room-password"
               type="password"
               maxLength={30}
-              placeholder="Deixe em branco para sala pública"
+              placeholder="Deixe vazio para sala aberta"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-700/80 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 text-sm text-zinc-100 placeholder-zinc-500 outline-none transition-all"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 focus:border-indigo-500 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 outline-none"
             />
           </div>
 
-          {/* Max Players Selector (2 to 5) */}
           <div>
-            <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-zinc-400" /> Limite de Jogadores
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+              Limite de jogadores
             </label>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900">
               {[2, 3, 4, 5].map((count) => (
                 <button
                   key={count}
                   type="button"
                   onClick={() => setMaxPlayers(count)}
-                  className={`py-2 rounded-xl text-xs font-bold border transition-all ${
+                  className={`py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                     maxPlayers === count
-                      ? 'bg-emerald-500/15 border-emerald-400 text-emerald-300 shadow-sm'
-                      : 'bg-zinc-950/60 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                      ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                      : 'text-zinc-600 dark:text-zinc-400'
                   }`}
                 >
-                  {count} Jog.
+                  {count} jogadores
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Timer Mode Selection */}
           <div>
-            <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-              <Timer className="w-3.5 h-3.5 text-emerald-400" /> Modo do Cronômetro
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+              Modo do cronômetro
             </label>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {(['hidden', 'hide_after_05s', 'visible'] as TimerMode[]).map((mode) => {
                 const info = TIMER_MODE_CONFIG[mode];
                 const isSelected = timerMode === mode;
@@ -200,54 +193,41 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
                     key={mode}
                     type="button"
                     onClick={() => setTimerMode(mode)}
-                    className={`w-full p-2.5 rounded-xl border text-left transition-all flex items-center justify-between gap-2 ${
+                    className={`w-full p-3 rounded-xl border text-left transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                       isSelected
-                        ? 'bg-emerald-500/10 border-emerald-400'
-                        : 'bg-zinc-950/60 border-zinc-800 hover:border-zinc-700'
+                        ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-500/10'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/50 hover:border-zinc-300 dark:hover:border-zinc-700'
                     }`}
                   >
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-zinc-100">{info.label}</span>
-                        {mode === 'hidden' && (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold">
-                            Padrão
-                          </span>
-                        )}
-                        {mode === 'visible' && (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">
-                            Sem pontos extras
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-zinc-400 mt-0.5">{info.shortDesc}</p>
+                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                        {info.label}
+                      </span>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                        {info.shortDesc}
+                      </p>
                     </div>
-                    {isSelected && (
-                      <div className="w-5 h-5 rounded-full bg-emerald-400 flex items-center justify-center text-zinc-950 shrink-0">
-                        <Check className="w-3 h-3 stroke-[3]" />
-                      </div>
-                    )}
+                    {isSelected && <Check className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Tolerance Configuration */}
           <div>
-            <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-              <Crosshair className="w-3.5 h-3.5 text-emerald-400" /> Margem de Acerto
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+              Margem de acerto
             </label>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-5 gap-1.5 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900">
               {TOLERANCE_OPTIONS.map((tol) => (
                 <button
                   key={tol}
                   type="button"
                   onClick={() => setToleranceSeconds(tol)}
-                  className={`py-2 rounded-xl text-[11px] font-mono font-bold border transition-all ${
+                  className={`py-2 rounded-lg text-xs font-mono font-medium transition-colors cursor-pointer ${
                     toleranceSeconds === tol
-                      ? 'bg-emerald-500/15 border-emerald-400 text-emerald-300'
-                      : 'bg-zinc-950/60 border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                      ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                      : 'text-zinc-600 dark:text-zinc-400'
                   }`}
                 >
                   ±{tol.toFixed(2).replace('.', ',')}s
@@ -256,73 +236,63 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
             </div>
           </div>
 
-          {/* Game Selection */}
           <div>
-            <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
-              Minijogo Inicial
+            <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
+              Minijogo inicial
             </label>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {GAME_CATALOG.slice(0, 3).map((game) => (
                 <button
                   key={game.id}
                   type="button"
                   onClick={() => setSelectedGameId(game.id)}
-                  className={`w-full p-2.5 rounded-xl border flex items-center justify-between text-left transition-all ${
+                  className={`w-full p-3 rounded-xl border flex items-center justify-between text-left transition-colors cursor-pointer ${
                     selectedGameId === game.id
-                      ? 'bg-emerald-500/10 border-emerald-400'
-                      : 'bg-zinc-950/60 border-zinc-800 hover:border-zinc-700'
+                      ? 'border-indigo-500 bg-indigo-50/50 dark:bg-indigo-500/10'
+                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/50 hover:border-zinc-300 dark:hover:border-zinc-700'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="text-xl">{game.icon}</span>
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-zinc-200">{game.title}</span>
-                        {game.available ? (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-semibold">
-                            Disponível
-                          </span>
-                        ) : (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-500 font-semibold">
-                            Em Breve
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-zinc-400 truncate max-w-xs">{game.tagline}</p>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                        {game.title}
+                      </span>
+                      <span className="text-[11px] text-zinc-500">
+                        {game.available ? '· Disponível' : '· Em breve'}
+                      </span>
                     </div>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate max-w-xs">
+                      {game.tagline}
+                    </p>
                   </div>
                   {selectedGameId === game.id && (
-                    <div className="w-5 h-5 rounded-full bg-emerald-400 flex items-center justify-center text-zinc-950 shrink-0">
-                      <Check className="w-3 h-3 stroke-[3]" />
-                    </div>
+                    <Check className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
                   )}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Error Message */}
           {errorMessage && (
-            <p className="text-xs text-rose-400 bg-rose-500/10 p-2.5 rounded-xl border border-rose-500/30">
+            <p className="text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 p-3 rounded-xl border border-rose-200 dark:border-rose-500/30">
               {errorMessage}
             </p>
           )}
 
-          {/* Buttons */}
           <div className="flex items-center justify-end gap-2.5 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-300 transition-colors"
+              className="px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={isSubmitting || roomName.trim().length < 2}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-50 text-zinc-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center gap-1.5"
+              className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold text-xs shadow-sm transition-colors cursor-pointer"
             >
-              {isSubmitting ? 'Gerando Código...' : 'Criar Sala e Ir ao Lobby'}
+              {isSubmitting ? 'Criando sala...' : 'Criar sala'}
             </button>
           </div>
         </form>

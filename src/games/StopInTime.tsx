@@ -40,10 +40,8 @@ import {
   ShieldAlert,
   WifiOff,
   Skull,
-  Sparkles,
   CheckCircle2,
   XCircle,
-  Target,
 } from 'lucide-react';
 
 interface MatchEvent {
@@ -133,8 +131,8 @@ export const StopInTime: React.FC<GameModuleProps> = ({
             ? {
                 id: `ev_${Date.now()}`,
                 type: 'rematch',
-                title: 'Revanche Iniciada!',
-                message: 'Todos os jogadores voltaram para a arena. Boa sorte!',
+                title: 'Revanche iniciada',
+                message: 'Todos os jogadores voltaram para a arena.',
               }
             : null,
         scores: initialScores,
@@ -150,7 +148,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
   const buildInitialRef = useRef(buildInitialMatchState);
   buildInitialRef.current = buildInitialMatchState;
 
-  // Sync match state via Firestore or local Guest state
   useEffect(() => {
     if (isGuestMode) {
       setMatch((prev) => prev || buildInitialRef.current(0));
@@ -162,8 +159,7 @@ export const StopInTime: React.FC<GameModuleProps> = ({
       matchRef,
       async (snap) => {
         if (snap.exists()) {
-          const data = snap.data() as StopInTimeMatchState;
-          setMatch(data);
+          setMatch(snap.data() as StopInTimeMatchState);
         } else if (isHost) {
           const init = buildInitialRef.current(0);
           try {
@@ -181,7 +177,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     return () => unsub();
   }, [isGuestMode, room.id, isHost]);
 
-  // Member presence heartbeat in real Firestore mode (every 8s)
   useEffect(() => {
     if (isGuestMode) return;
 
@@ -196,7 +191,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     return () => clearInterval(interval);
   }, [isGuestMode, room.id, currentUser.uid]);
 
-  // Persist match state helper
   const updateMatchState = useCallback(
     async (updated: StopInTimeMatchState) => {
       if (isGuestMode) {
@@ -212,7 +206,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     [isGuestMode, room.id]
   );
 
-  // Award points & record match history once when match finishes
   useEffect(() => {
     if (!match || match.phase !== 'finished' || !match.winnerUid) return;
     if (matchPointsRecorded === match.matchId) return;
@@ -236,7 +229,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     }).catch((err) => console.warn('onFinishMatch error:', err));
   }, [match, matchPointsRecorded, onFinishMatch]);
 
-  // Turn timeout & disconnection handler
   const handleTimeoutEliminate = useCallback(
     async (timedOutUid: string) => {
       if (!match || match.phase === 'finished') return;
@@ -249,8 +241,8 @@ export const StopInTime: React.FC<GameModuleProps> = ({
       const event: MatchEvent = {
         id: `ev_${Date.now()}`,
         type: 'timeout',
-        title: 'Desconexão / Tempo Esgotado',
-        message: `${timedOutMember?.displayName || 'Jogador'} não respondeu a tempo e foi eliminado!`,
+        title: 'Desconexão ou tempo esgotado',
+        message: `${timedOutMember?.displayName || 'Jogador'} não respondeu a tempo e foi eliminado.`,
         eliminatedUid: timedOutUid,
       };
 
@@ -290,7 +282,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     [match, members, updateMatchState]
   );
 
-  // Countdown tick & disconnect monitor
   useEffect(() => {
     if (!match || match.phase === 'finished') return;
 
@@ -298,7 +289,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
       const remainingMs = Math.max(0, match.turnDeadlineMs - Date.now());
       setTurnSecondsLeft(Math.ceil(remainingMs / 1000));
 
-      // Check if active player disconnected (stale heartbeat > 25s) or turn deadline expired
       const activeMember = members.find((m) => m.userId === match.activePlayerUid);
       const isBot = match.activePlayerUid.startsWith('simulated_');
       const lastSeenAgeMs =
@@ -309,7 +299,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
       const isDisconnected = !isGuestMode && !isBot && lastSeenAgeMs > 25000 && remainingMs < 20000;
 
       if ((remainingMs <= 0 || isDisconnected) && !localRunning) {
-        // Only host (or first surviving non-active member if host is the dropped one) executes timeout elimination
         const coordinatorUid =
           !match.eliminatedUids.includes(room.hostId) && room.hostId !== match.activePlayerUid
             ? room.hostId
@@ -334,7 +323,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     handleTimeoutEliminate,
   ]);
 
-  // Cleanup animation frame on unmount
   useEffect(() => {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -342,7 +330,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     };
   }, []);
 
-  // Start Turn Timer
   const handleStartTimer = async () => {
     if (!match || match.phase !== 'waiting_turn') return;
     if (match.activePlayerUid !== currentUser.uid) return;
@@ -354,8 +341,7 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     startPerfRef.current = performance.now();
 
     const loop = () => {
-      const elapsed = performance.now() - startPerfRef.current;
-      setLocalElapsedMs(elapsed);
+      setLocalElapsedMs(performance.now() - startPerfRef.current);
       rafRef.current = requestAnimationFrame(loop);
     };
     rafRef.current = requestAnimationFrame(loop);
@@ -394,7 +380,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     }
   };
 
-  // Stop Turn Timer & Publish Result
   const handleStopTimer = async () => {
     if (!match || !localRunning || isSubmittingStop) return;
     setIsSubmittingStop(true);
@@ -429,7 +414,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
           clientDurationMs: markedMs,
         });
 
-        // Fetch server-committed timestamps for anti-cheat comparison
         const committedSnap = await getDocFromServer(turnRef);
         if (committedSnap.exists()) {
           const tData = committedSnap.data();
@@ -466,7 +450,7 @@ export const StopInTime: React.FC<GameModuleProps> = ({
       isHit: evalRes.isHit,
       serverDurationMs,
       serverValid,
-      serverValidationReason,
+      ...(serverValidationReason ? { serverValidationReason } : {}),
       createdAt: new Date().toISOString(),
     };
 
@@ -502,7 +486,7 @@ export const StopInTime: React.FC<GameModuleProps> = ({
         id: `ev_${Date.now()}`,
         type: 'play',
         title: `${currentUser.displayName} parou em ${evalRes.markedSeconds.toFixed(3)}s`,
-        message: `Diferença de ${formatSignedDiff(evalRes.diffSeconds)}s em relação ao alvo (${match.targetSeconds.toFixed(2)}s).`,
+        message: `Diferença de ${formatSignedDiff(evalRes.diffSeconds)}s para o alvo (${match.targetSeconds.toFixed(2)}s).`,
       },
       scores: updatedScores,
       hitsByUid: updatedHits,
@@ -512,7 +496,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     setIsSubmittingStop(false);
   };
 
-  // Doubt ("Duvidar") previous player's turn
   const handleDoubt = async () => {
     if (!match || match.phase !== 'waiting_turn') return;
     if (match.activePlayerUid !== currentUser.uid) return;
@@ -528,8 +511,8 @@ export const StopInTime: React.FC<GameModuleProps> = ({
       id: `ev_${Date.now()}`,
       type: resolution.doubtSuccess ? 'doubt_success' : 'doubt_fail',
       title: resolution.doubtSuccess
-        ? 'Dúvida Confirmada! Rival Eliminado!'
-        : 'Dúvida Falhou! Desafiante Eliminado!',
+        ? 'Dúvida confirmada — rival eliminado'
+        : 'Dúvida falhou — desafiante eliminado',
       message: resolution.reason,
       eliminatedUid: resolution.eliminatedUid,
     };
@@ -547,9 +530,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
       return;
     }
 
-    // Determine who acts next:
-    // If challenger survived (doubtSuccess === true), challenger keeps the turn to start playing!
-    // If challenger was eliminated (doubtSuccess === false), move to next alive player.
     let nextIdx = match.currentTurnIndex;
     if (resolution.eliminatedUid === currentUser.uid) {
       nextIdx = getNextActivePlayerIndex(
@@ -572,7 +552,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     });
   };
 
-  // Rematch in the same room
   const handleRematch = async () => {
     if (!match) return;
     setLocalStoppedPreview(null);
@@ -583,7 +562,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     await updateMatchState(fresh);
   };
 
-  // Guest / Bot Automated Turn Simulation
   useEffect(() => {
     if (!isGuestMode || !match || match.phase !== 'waiting_turn') return;
     if (!match.activePlayerUid.startsWith('simulated_')) return;
@@ -592,7 +570,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
       const botMember = members.find((m) => m.userId === match.activePlayerUid);
       const botName = botMember?.displayName || 'Duelista Fantasma';
 
-      // Check if Bot wants to doubt the player's last result
       if (
         match.lastResult &&
         match.lastResult.playerUid !== match.activePlayerUid &&
@@ -610,8 +587,8 @@ export const StopInTime: React.FC<GameModuleProps> = ({
             id: `ev_${Date.now()}`,
             type: res.doubtSuccess ? 'doubt_success' : 'doubt_fail',
             title: res.doubtSuccess
-              ? `${botName} duvidou e acertou!`
-              : `${botName} duvidou e se deu mal!`,
+              ? `${botName} duvidou e acertou`
+              : `${botName} duvidou e errou`,
             message: res.reason,
             eliminatedUid: res.eliminatedUid,
           };
@@ -649,7 +626,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
         }
       }
 
-      // Otherwise Bot takes its stop-in-time turn
       const willHit = Math.random() < 0.45;
       const offsetMs = willHit
         ? Math.round((Math.random() * 2 - 1) * (match.toleranceSeconds * 700))
@@ -723,7 +699,6 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     };
   }, [isGuestMode, match, members]);
 
-  // Keyboard Space shortcut for Start / Stop
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space') return;
@@ -746,9 +721,9 @@ export const StopInTime: React.FC<GameModuleProps> = ({
 
   if (!match) {
     return (
-      <div className="w-full max-w-4xl mx-auto py-20 text-center space-y-3">
-        <div className="w-9 h-9 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin mx-auto" />
-        <p className="text-xs text-zinc-400">Sincronizando arena Pare no Tempo...</p>
+      <div className="py-20 text-center space-y-3">
+        <div className="w-7 h-7 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto" />
+        <p className="text-sm text-zinc-500">Carregando partida...</p>
       </div>
     );
   }
@@ -776,293 +751,267 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     : null;
 
   return (
-    <div className="w-full max-w-5xl mx-auto space-y-5 animate-in fade-in duration-300">
-      {/* Top Match Header Bar */}
-      <div className="bg-zinc-900/90 border border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-xl backdrop-blur-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-            <Timer className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-black tracking-tight text-zinc-100">
-                Pare no Tempo
-              </h1>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold">
-                Rodada {match.roundNumber}
-              </span>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-300 font-medium">
-                {modeInfo.badge}
-              </span>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-300 font-mono">
-                ±{match.toleranceSeconds.toFixed(2).replace('.', ',')}s
-              </span>
-            </div>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Sala <span className="font-mono text-zinc-300">{room.code}</span>
-              {match.timerMode === 'visible' && (
-                <span className="text-amber-400 ml-2 font-semibold">
-                  • Modo Treino (sem pontos extras)
-                </span>
-              )}
-            </p>
+    <div className="w-full space-y-6">
+      {/* Match Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-zinc-200 dark:border-zinc-800/80">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+            Pare no Tempo
+          </h1>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+            <span className="font-medium text-indigo-600 dark:text-indigo-400">
+              Rodada {match.roundNumber}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{modeInfo.label}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono">±{match.toleranceSeconds.toFixed(2).replace('.', ',')}s</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono">Sala {room.code}</span>
+            {match.timerMode === 'visible' && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-amber-600 dark:text-amber-400 font-medium">Modo treino</span>
+              </>
+            )}
           </div>
         </div>
 
         <button
           type="button"
           onClick={onExitGame}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-700 bg-zinc-800/80 hover:bg-zinc-700 text-xs font-semibold text-zinc-300 transition-colors self-start sm:self-center"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] hover:bg-zinc-50 dark:hover:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-300 transition-colors self-start sm:self-center cursor-pointer"
         >
-          <ArrowLeft className="w-3.5 h-3.5" /> Sair para o Lobby
+          <ArrowLeft className="w-3.5 h-3.5" /> Sair para o lobby
         </button>
       </div>
 
       {/* Victory Screen */}
       {match.phase === 'finished' && match.winnerUid ? (
         <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 12 }}
+          initial={{ opacity: 0, scale: 0.98, y: 8 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ duration: 0.35, ease: 'easeOut' }}
-          className="bg-zinc-900/95 border border-emerald-500/30 rounded-3xl p-6 sm:p-10 shadow-2xl text-center space-y-6 relative overflow-hidden"
+          transition={{ duration: 0.25, ease: 'easeOut' }}
+          className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-6 sm:p-10 text-center space-y-6"
         >
-          <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-96 h-96 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none" />
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 flex items-center justify-center text-amber-500">
+            <Trophy className="w-8 h-8" />
+          </div>
 
-          <div className="relative z-10 space-y-4">
-            <motion.div
-              initial={{ rotate: -10, scale: 0.8 }}
-              animate={{ rotate: 0, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 220, damping: 14 }}
-              className="w-20 h-20 mx-auto rounded-full bg-amber-500/15 border-2 border-amber-400/50 flex items-center justify-center text-amber-400 shadow-lg shadow-amber-500/20"
-            >
-              <Trophy className="w-10 h-10" />
-            </motion.div>
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+              Fim de partida
+            </p>
+            <h2 className="text-3xl font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">
+              {winnerMember?.displayName || 'Campeão'} venceu!
+            </h2>
+            {match.lastEvent && (
+              <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-lg mx-auto">
+                {match.lastEvent.message}
+              </p>
+            )}
+          </div>
 
-            <div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold uppercase tracking-widest">
-                <Sparkles className="w-3.5 h-3.5" /> Vitória na Arena
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-black text-zinc-100 mt-2">
-                {winnerMember?.displayName || 'Campeão'} venceu!
-              </h2>
-              {match.lastEvent && (
-                <p className="text-xs sm:text-sm text-zinc-400 max-w-lg mx-auto mt-1.5">
-                  {match.lastEvent.message}
-                </p>
-              )}
+          {winnerMember && (
+            <div className="flex justify-center">
+              <AvatarWithFrame
+                avatarUrl={winnerMember.avatarUrl}
+                displayName={winnerMember.displayName}
+                frame={winnerMember.avatarFrame}
+                level={winnerMember.level}
+                size="xl"
+                showBadge={true}
+              />
+            </div>
+          )}
+
+          {/* Classification Table */}
+          <div className="w-full max-w-lg mx-auto rounded-xl border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-100 dark:divide-zinc-800 text-left">
+            <div className="px-4 py-2.5 text-xs font-medium text-zinc-500 flex justify-between bg-zinc-50 dark:bg-zinc-900/50 rounded-t-xl">
+              <span>Classificação</span>
+              <span>{match.timerMode === 'visible' ? 'Modo treino' : 'XP ganho'}</span>
             </div>
 
-            {winnerMember && (
-              <div className="flex justify-center py-2">
-                <AvatarWithFrame
-                  avatarUrl={winnerMember.avatarUrl}
-                  displayName={winnerMember.displayName}
-                  frame={winnerMember.avatarFrame}
-                  level={winnerMember.level}
-                  size="xl"
-                  showBadge={true}
-                />
-              </div>
-            )}
+            {match.playerOrder.map((uid) => {
+              const m = members.find((item) => item.userId === uid);
+              if (!m) return null;
+              const isWinner = uid === match.winnerUid;
+              const hits = match.hitsByUid[uid] || 0;
+              const earned = calculateStopInTimePoints(isWinner, hits, match.timerMode);
 
-            {/* Player Summary & Points Awarded */}
-            <div className="w-full max-w-lg mx-auto bg-zinc-950/70 border border-zinc-800 rounded-2xl p-4 space-y-2 text-left">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 px-1 pb-1 flex justify-between">
-                <span>Classificação & Pontos</span>
-                <span>{match.timerMode === 'visible' ? 'Modo Treino' : 'XP Ganho'}</span>
-              </div>
+              return (
+                <div key={uid} className="px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <AvatarWithFrame
+                      avatarUrl={m.avatarUrl}
+                      displayName={m.displayName}
+                      frame={m.avatarFrame}
+                      level={m.level}
+                      size="sm"
+                    />
+                    <div>
+                      <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 block">
+                        {m.displayName} {uid === currentUser.uid && '(Você)'}
+                      </span>
+                      <span className="text-xs text-zinc-500">
+                        {isWinner ? 'Vencedor' : 'Eliminado'} · {hits} acerto(s)
+                      </span>
+                    </div>
+                  </div>
 
-              {match.playerOrder.map((uid) => {
-                const m = members.find((item) => item.userId === uid);
-                if (!m) return null;
-                const isWinner = uid === match.winnerUid;
-                const hits = match.hitsByUid[uid] || 0;
-                const earned = calculateStopInTimePoints(isWinner, hits, match.timerMode);
-
-                return (
-                  <div
-                    key={uid}
-                    className={`flex items-center justify-between p-3 rounded-xl border ${
-                      isWinner
-                        ? 'bg-emerald-500/10 border-emerald-500/40'
-                        : 'bg-zinc-900/70 border-zinc-800'
+                  <span
+                    className={`font-mono font-semibold text-sm tabular-nums ${
+                      earned > 0
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-zinc-400'
                     }`}
                   >
-                    <div className="flex items-center gap-3">
-                      <AvatarWithFrame
-                        avatarUrl={m.avatarUrl}
-                        displayName={m.displayName}
-                        frame={m.avatarFrame}
-                        level={m.level}
-                        size="sm"
-                      />
-                      <div>
-                        <span className="text-sm font-bold text-zinc-100 block">
-                          {m.displayName} {uid === currentUser.uid && '(Você)'}
-                        </span>
-                        <span className="text-[11px] text-zinc-400">
-                          {isWinner ? '🏆 Sobrevivente Final' : '💀 Eliminado'} • {hits} acerto(s)
-                        </span>
-                      </div>
-                    </div>
+                    {earned > 0 ? `+${earned} XP` : '0 XP'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
 
-                    <span
-                      className={`font-mono font-black text-sm ${
-                        earned > 0 ? 'text-emerald-400' : 'text-zinc-500'
-                      }`}
-                    >
-                      {earned > 0 ? `+${earned} XP` : '0 XP'}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              {(isHost || isGuestMode) && (
-                <button
-                  type="button"
-                  onClick={handleRematch}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-zinc-950 font-black text-sm shadow-lg shadow-emerald-500/20 active:scale-95 transition-all"
-                >
-                  <RefreshCw className="w-4 h-4" /> Jogar Revanche
-                </button>
-              )}
-
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            {(isHost || isGuestMode) && (
               <button
                 type="button"
-                onClick={onExitGame}
-                className="px-5 py-3 rounded-2xl border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold text-sm transition-colors"
+                onClick={handleRematch}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-colors cursor-pointer"
               >
-                Voltar ao Lobby
+                <RefreshCw className="w-4 h-4" /> Jogar revanche
               </button>
-            </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onExitGame}
+              className="px-5 py-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-medium text-sm transition-colors cursor-pointer"
+            >
+              Voltar ao lobby
+            </button>
           </div>
         </motion.div>
       ) : (
         /* Active Match View */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Main Interactive Chronometer Stage (Left/Center 8 cols) */}
-          <div className="lg:col-span-8 space-y-5">
-            {/* Target Banner + Turn Timer */}
-            <div className="bg-zinc-900/90 border border-zinc-800 rounded-3xl p-5 sm:p-6 shadow-xl space-y-4">
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
-                    <Target className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <span className="text-[11px] uppercase font-bold tracking-widest text-zinc-400 block">
-                      Tempo Alvo da Rodada
-                    </span>
-                    <span className="text-3xl sm:text-4xl font-black font-mono text-zinc-100">
-                      {match.targetSeconds.toFixed(2)}s
-                    </span>
-                  </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Main Interactive Chronometer Stage */}
+          <div className="lg:col-span-8 space-y-4">
+            {/* Target & Turn Info Card */}
+            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-5 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">
+                    Tempo alvo da rodada
+                  </span>
+                  <span className="text-3xl sm:text-4xl font-bold font-mono text-zinc-900 dark:text-zinc-50 tabular-nums">
+                    {match.targetSeconds.toFixed(2)}s
+                  </span>
                 </div>
 
-                {/* Turn Status Indicator */}
-                <div className="text-center sm:text-right">
-                  <span className="text-[11px] uppercase font-bold tracking-wider text-zinc-400 block">
-                    Vez Atual
+                <div className="sm:text-right">
+                  <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 block">
+                    Vez atual
                   </span>
-                  <div className="flex items-center justify-center sm:justify-end gap-2 mt-0.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                    <span className="text-sm font-bold text-emerald-400">
-                      {isMyTurn ? 'SUA VEZ!' : activePlayerMember?.displayName || 'Jogador'}
+                  <div className="flex items-center sm:justify-end gap-2 mt-0.5">
+                    <span
+                      className={`text-sm font-semibold ${
+                        isMyTurn
+                          ? 'text-indigo-600 dark:text-indigo-400'
+                          : 'text-zinc-900 dark:text-zinc-100'
+                      }`}
+                    >
+                      {isMyTurn ? 'Sua vez' : activePlayerMember?.displayName || 'Jogador'}
                     </span>
-                    <span className="text-xs font-mono px-2 py-0.5 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-300">
+                    <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 tabular-nums">
                       {turnSecondsLeft}s
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Subtle Turn Timeout Bar */}
-              <div className="w-full h-1.5 rounded-full bg-zinc-950 overflow-hidden">
+              <div className="w-full h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-900 overflow-hidden">
                 <div
                   className={`h-full transition-all duration-500 rounded-full ${
-                    turnSecondsLeft <= 8 ? 'bg-rose-500' : 'bg-emerald-500'
+                    turnSecondsLeft <= 8 ? 'bg-rose-500' : 'bg-indigo-600 dark:bg-indigo-500'
                   }`}
                   style={{ width: `${Math.min(100, (turnSecondsLeft / 35) * 100)}%` }}
                 />
               </div>
             </div>
 
-            {/* Chronometer Interactive Box */}
-            <div className="bg-zinc-900/90 border border-zinc-800 rounded-3xl p-6 sm:p-10 shadow-xl flex flex-col items-center justify-center text-center min-h-[340px] space-y-6 relative overflow-hidden">
-              {/* Visual Display of Timer */}
-              <div className="space-y-2">
+            {/* Chronometer Instrument */}
+            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-6 sm:p-12 flex flex-col items-center justify-center text-center min-h-[340px] space-y-6">
+              <div>
                 {localRunning ? (
                   showNumericTimer ? (
-                    <div className="space-y-1">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-emerald-400">
+                    <div className="space-y-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400">
                         <Eye className="w-3.5 h-3.5" />
                         {match.timerMode === 'hide_after_05s'
-                          ? 'Contando (oculta em 0,5s)'
-                          : 'Cronômetro Visível'}
+                          ? 'Oculta após 0,5s'
+                          : 'Cronômetro visível'}
                       </span>
                       <div
                         data-testid="timer-display"
-                        className="text-5xl sm:text-7xl font-black font-mono text-zinc-100 tracking-tight tabular-nums"
+                        className="text-6xl sm:text-7xl font-bold font-mono text-zinc-900 dark:text-zinc-50 tracking-tight tabular-nums"
                       >
                         {(localElapsedMs / 1000).toFixed(3)}s
                       </div>
                     </div>
                   ) : (
                     <div className="space-y-3 py-2">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-amber-400">
-                        <EyeOff className="w-3.5 h-3.5" /> Cronômetro Oculto
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                        <EyeOff className="w-3.5 h-3.5" /> Cronômetro oculto
                       </span>
                       <div
                         data-testid="timer-hidden-indicator"
                         className="flex items-center justify-center gap-3 h-16 sm:h-20"
                       >
                         <motion.span
-                          animate={{ opacity: [0.25, 1, 0.25], scale: [0.9, 1.2, 0.9] }}
+                          animate={{ opacity: [0.25, 1, 0.25], scale: [0.9, 1.15, 0.9] }}
                           transition={{ repeat: Infinity, duration: 0.9, delay: 0 }}
-                          className="w-4 h-4 rounded-full bg-emerald-400"
+                          className="w-3.5 h-3.5 rounded-full bg-indigo-500"
                         />
                         <motion.span
-                          animate={{ opacity: [0.25, 1, 0.25], scale: [0.9, 1.2, 0.9] }}
+                          animate={{ opacity: [0.25, 1, 0.25], scale: [0.9, 1.15, 0.9] }}
                           transition={{ repeat: Infinity, duration: 0.9, delay: 0.2 }}
-                          className="w-4 h-4 rounded-full bg-emerald-400"
+                          className="w-3.5 h-3.5 rounded-full bg-indigo-500"
                         />
                         <motion.span
-                          animate={{ opacity: [0.25, 1, 0.25], scale: [0.9, 1.2, 0.9] }}
+                          animate={{ opacity: [0.25, 1, 0.25], scale: [0.9, 1.15, 0.9] }}
                           transition={{ repeat: Infinity, duration: 0.9, delay: 0.4 }}
-                          className="w-4 h-4 rounded-full bg-emerald-400"
+                          className="w-3.5 h-3.5 rounded-full bg-indigo-500"
                         />
                       </div>
-                      <p className="text-xs text-zinc-400">
-                        Sinta o ritmo e pare em{' '}
-                        <strong className="text-zinc-200 font-mono">
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                        Pare o mais próximo possível de{' '}
+                        <strong className="font-mono text-zinc-900 dark:text-zinc-100">
                           {match.targetSeconds.toFixed(2)}s
                         </strong>
-                        !
                       </p>
                     </div>
                   )
-                ) : localStoppedPreview &&
-                  match.lastResult?.playerUid === currentUser.uid ? (
+                ) : localStoppedPreview && match.lastResult?.playerUid === currentUser.uid ? (
                   <motion.div
-                    initial={{ scale: 0.92, opacity: 0 }}
+                    initial={{ scale: 0.96, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     className="space-y-2"
                   >
-                    <span className="text-xs font-bold uppercase tracking-widest text-zinc-400">
-                      Sua Marcação
+                    <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                      Sua marcação
                     </span>
-                    <div className="text-5xl sm:text-6xl font-black font-mono text-emerald-400 tabular-nums">
+                    <div className="text-5xl sm:text-6xl font-bold font-mono text-zinc-900 dark:text-zinc-50 tabular-nums">
                       {localStoppedPreview.markedSeconds.toFixed(3)}s
                     </div>
-                    <p className="text-sm font-mono text-zinc-300">
+                    <p className="text-sm font-mono text-zinc-500 dark:text-zinc-400">
                       Diferença:{' '}
                       <span
                         className={
                           localStoppedPreview.isHit
-                            ? 'text-emerald-400 font-bold'
-                            : 'text-amber-400 font-bold'
+                            ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                            : 'text-amber-600 dark:text-amber-400 font-semibold'
                         }
                       >
                         {formatSignedDiff(localStoppedPreview.diffSeconds)}s
@@ -1071,23 +1020,22 @@ export const StopInTime: React.FC<GameModuleProps> = ({
                   </motion.div>
                 ) : (
                   <div className="space-y-2">
-                    <span className="text-xs font-bold uppercase tracking-widest text-zinc-500">
+                    <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
                       {amIEliminated
-                        ? 'Você foi eliminado — Assistindo'
+                        ? 'Você foi eliminado — assistindo'
                         : isMyTurn
-                        ? 'Pronto para Jogar'
+                        ? 'Pronto para jogar'
                         : match.phase === 'running_turn'
                         ? `${activePlayerMember?.displayName || 'Oponente'} está contando...`
                         : `Aguardando ${activePlayerMember?.displayName || 'Oponente'}`}
                     </span>
-                    <div className="text-5xl sm:text-6xl font-black font-mono text-zinc-600 tabular-nums">
+                    <div className="text-5xl sm:text-6xl font-bold font-mono text-zinc-300 dark:text-zinc-700 tabular-nums">
                       {match.phase === 'running_turn' ? '...' : '0.000s'}
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* Action Controls */}
               {!amIEliminated && isMyTurn && (
                 <div className="w-full max-w-md space-y-3">
                   {localRunning ? (
@@ -1095,17 +1043,17 @@ export const StopInTime: React.FC<GameModuleProps> = ({
                       type="button"
                       onClick={handleStopTimer}
                       disabled={isSubmittingStop}
-                      className="w-full py-4 px-6 rounded-2xl bg-rose-500 hover:bg-rose-400 text-zinc-950 font-black text-base shadow-xl shadow-rose-500/25 active:scale-95 transition-all flex items-center justify-center gap-2.5"
+                      className="w-full py-3.5 px-6 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-base shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
                     >
-                      <Square className="w-5 h-5 fill-zinc-950" /> Parar Agora [ESPAÇO]
+                      <Square className="w-4 h-4 fill-white" /> Parar agora [Espaço]
                     </button>
                   ) : (
-                    <div className="flex flex-col sm:flex-row gap-3">
+                    <div className="flex flex-col sm:flex-row gap-2.5">
                       {canDoubtPrevious && (
                         <button
                           type="button"
                           onClick={handleDoubt}
-                          className="flex-1 py-3.5 px-4 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-black text-xs sm:text-sm transition-all flex items-center justify-center gap-2 active:scale-95"
+                          className="flex-1 py-3 px-4 rounded-xl border border-amber-500/40 bg-amber-50/70 dark:bg-amber-500/10 hover:bg-amber-100/70 dark:hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <AlertOctagon className="w-4 h-4 shrink-0" />
                           Duvidar de {match.lastResult?.playerName.split(' ')[0]}
@@ -1115,150 +1063,150 @@ export const StopInTime: React.FC<GameModuleProps> = ({
                       <button
                         type="button"
                         onClick={handleStartTimer}
-                        className="flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-zinc-950 font-black text-sm shadow-xl shadow-emerald-500/20 active:scale-95 transition-all flex items-center justify-center gap-2"
+                        className="flex-1 py-3 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        <Play className="w-4 h-4 fill-zinc-950" /> Iniciar [ESPAÇO]
+                        <Play className="w-4 h-4 fill-white" /> Iniciar [Espaço]
                       </button>
                     </div>
                   )}
 
                   {canDoubtPrevious && !localRunning && (
-                    <p className="text-[11px] text-zinc-400">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">
                       Desconfia que{' '}
-                      <strong className="text-zinc-200">{match.lastResult?.playerName}</strong>{' '}
-                      ultrapassou a margem de ±{match.toleranceSeconds.toFixed(2)}s? Clique em{' '}
-                      <strong className="text-amber-300">Duvidar</strong> antes de iniciar sua vez!
+                      <strong className="text-zinc-800 dark:text-zinc-200">
+                        {match.lastResult?.playerName}
+                      </strong>{' '}
+                      saiu da margem de ±{match.toleranceSeconds.toFixed(2)}s? Clique em{' '}
+                      <strong className="text-amber-600 dark:text-amber-400">Duvidar</strong> antes
+                      de iniciar sua vez.
                     </p>
                   )}
                 </div>
               )}
 
               {amIEliminated && (
-                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-semibold">
-                  <Skull className="w-4 h-4" /> Você foi eliminado desta partida. Acompanhe o desfecho ao vivo!
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-medium">
+                  <Skull className="w-4 h-4" /> Você foi eliminado desta partida.
                 </div>
               )}
             </div>
 
-            {/* Latest Event / Doubt Resolution Banner */}
+            {/* Event Banner */}
             <AnimatePresence mode="wait">
               {match.lastEvent && (
                 <motion.div
                   key={match.lastEvent.id}
-                  initial={{ opacity: 0, y: 8 }}
+                  initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
-                  className={`p-4 rounded-2xl border flex items-start gap-3 ${
+                  className={`p-4 rounded-xl border flex items-start gap-3 ${
                     match.lastEvent.type === 'doubt_success'
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                      ? 'bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-900 dark:text-emerald-200'
                       : match.lastEvent.type === 'doubt_fail' || match.lastEvent.type === 'timeout'
-                      ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
-                      : 'bg-zinc-900/90 border-zinc-800 text-zinc-200'
+                      ? 'bg-rose-50/70 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30 text-rose-900 dark:text-rose-200'
+                      : 'bg-white dark:bg-[#111114] border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-200'
                   }`}
                 >
                   <div className="mt-0.5 shrink-0">
                     {match.lastEvent.type === 'doubt_success' ? (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     ) : match.lastEvent.type === 'doubt_fail' ? (
-                      <XCircle className="w-5 h-5 text-rose-400" />
+                      <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
                     ) : match.lastEvent.type === 'timeout' ? (
-                      <WifiOff className="w-5 h-5 text-rose-400" />
+                      <WifiOff className="w-4 h-4 text-rose-600 dark:text-rose-400" />
                     ) : (
-                      <Timer className="w-5 h-5 text-indigo-400" />
+                      <Timer className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                     )}
                   </div>
                   <div>
-                    <h4 className="text-xs sm:text-sm font-bold">{match.lastEvent.title}</h4>
-                    <p className="text-xs opacity-85 mt-0.5">{match.lastEvent.message}</p>
+                    <h4 className="text-xs sm:text-sm font-semibold">{match.lastEvent.title}</h4>
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
+                      {match.lastEvent.message}
+                    </p>
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
 
-          {/* Right Sidebar: Previous Result Reveal + Players Order (4 cols) */}
-          <div className="lg:col-span-4 space-y-5">
-            {/* Previous Play Exact Result Reveal */}
-            <div className="bg-zinc-900/90 border border-zinc-800 rounded-3xl p-5 shadow-xl space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                Resultado da Última Jogada
+          {/* Right Sidebar: Previous Play & Survivors */}
+          <div className="lg:col-span-4 space-y-4">
+            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-5 space-y-3">
+              <h3 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                Resultado da última jogada
               </h3>
 
               {match.lastResult ? (
-                <div className="p-4 rounded-2xl bg-zinc-950/70 border border-zinc-800 space-y-3">
+                <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-bold text-zinc-100">
+                    <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                       {match.lastResult.playerName}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                      className={`inline-flex items-center gap-1 text-xs font-medium ${
                         match.lastResult.serverValid
-                          ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                          : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-rose-600 dark:text-rose-400'
                       }`}
                     >
                       {match.lastResult.serverValid ? (
                         <>
-                          <ShieldCheck className="w-3 h-3" /> Servidor OK
+                          <ShieldCheck className="w-3.5 h-3.5" /> Validado
                         </>
                       ) : (
                         <>
-                          <ShieldAlert className="w-3 h-3" /> Suspeito
+                          <ShieldAlert className="w-3.5 h-3.5" /> Suspeito
                         </>
                       )}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-center">
-                    <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800">
-                      <span className="text-[10px] uppercase text-zinc-500 block">Marcou</span>
-                      <span className="text-lg font-black font-mono text-zinc-100">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                      <span className="text-[11px] text-zinc-500 block">Marcou</span>
+                      <span className="text-lg font-mono font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
                         {match.lastResult.markedSeconds.toFixed(3)}s
                       </span>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800">
-                      <span className="text-[10px] uppercase text-zinc-500 block">Diferença</span>
-                      <span className="text-lg font-black font-mono text-amber-300">
+                    <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800">
+                      <span className="text-[11px] text-zinc-500 block">Diferença</span>
+                      <span className="text-lg font-mono font-bold text-amber-600 dark:text-amber-400 tabular-nums">
                         {formatSignedDiff(match.lastResult.diffSeconds)}s
                       </span>
                     </div>
                   </div>
 
-                  <p className="text-[11px] text-zinc-400 text-center">
-                    Alvo: {match.lastResult.targetSeconds.toFixed(2)}s • Margem: ±
+                  <p className="text-xs text-zinc-500">
+                    Alvo: {match.lastResult.targetSeconds.toFixed(2)}s · Margem: ±
                     {match.lastResult.toleranceSeconds.toFixed(2)}s
                   </p>
                 </div>
               ) : (
-                <div className="p-6 rounded-2xl bg-zinc-950/40 border border-dashed border-zinc-800 text-center text-xs text-zinc-500">
-                  Aguardando a próxima jogada ser concluída...
+                <div className="p-4 rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-500">
+                  Aguardando a próxima jogada...
                 </div>
               )}
             </div>
 
-            {/* Players Turn Order & Survival Status */}
-            <div className="bg-zinc-900/90 border border-zinc-800 rounded-3xl p-5 shadow-xl space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                Ordem & Sobreviventes ({match.playerOrder.length - match.eliminatedUids.length}/
+            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-5 space-y-3">
+              <h3 className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 tabular-nums">
+                Sobreviventes ({match.playerOrder.length - match.eliminatedUids.length}/
                 {match.playerOrder.length})
               </h3>
 
-              <div className="space-y-2">
+              <div className="divide-y divide-zinc-100 dark:divide-zinc-800/80">
                 {match.playerOrder.map((uid) => {
                   const m = members.find((item) => item.userId === uid);
                   if (!m) return null;
                   const eliminated = match.eliminatedUids.includes(uid);
-                  const active = match.activePlayerUid === uid && !eliminated;
+                  const active = match.activePlayerUid === uid;
+                  const hits = match.hitsByUid[uid] || 0;
 
                   return (
                     <div
                       key={uid}
-                      className={`p-3 rounded-2xl border flex items-center justify-between transition-all ${
-                        eliminated
-                          ? 'bg-zinc-950/30 border-zinc-800/50 opacity-50'
-                          : active
-                          ? 'bg-emerald-500/10 border-emerald-500/40'
-                          : 'bg-zinc-950/60 border-zinc-800'
+                      className={`py-3 flex items-center justify-between gap-2 ${
+                        eliminated ? 'opacity-45' : ''
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -1270,25 +1218,31 @@ export const StopInTime: React.FC<GameModuleProps> = ({
                           size="sm"
                         />
                         <div className="min-w-0">
-                          <span className="text-xs font-bold text-zinc-100 block truncate">
+                          <span
+                            className={`text-xs font-semibold block truncate ${
+                              eliminated
+                                ? 'line-through text-zinc-500'
+                                : 'text-zinc-900 dark:text-zinc-100'
+                            }`}
+                          >
                             {m.displayName} {uid === currentUser.uid && '(Você)'}
                           </span>
-                          <span className="text-[10px] font-mono text-zinc-400">
-                            {match.hitsByUid[uid] || 0} acerto(s)
+                          <span className="text-[11px] font-mono text-zinc-500 tabular-nums">
+                            {hits} acerto(s)
                           </span>
                         </div>
                       </div>
 
                       <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                        className={`text-xs font-medium shrink-0 ${
                           eliminated
-                            ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                            ? 'text-rose-600 dark:text-rose-400'
                             : active
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                            : 'bg-zinc-800 text-zinc-400'
+                            ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
+                            : 'text-zinc-500'
                         }`}
                       >
-                        {eliminated ? 'Eliminado' : active ? 'Na Vez' : 'Vivo'}
+                        {eliminated ? 'Eliminado' : active ? 'Na vez' : 'Vivo'}
                       </span>
                     </div>
                   );
