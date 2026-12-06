@@ -47,6 +47,7 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
   const [copiedCode, setCopiedCode] = useState(false);
   const [showGamePicker, setShowGamePicker] = useState(false);
   const [lobbyError, setLobbyError] = useState<string | null>(null);
+  const [roomClosedReason, setRoomClosedReason] = useState<string | null>(null);
   const [isTogglingReady, setIsTogglingReady] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
 
@@ -65,6 +66,7 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
     membersLoadedRef.current = false;
     setMembersLoaded(false);
     setLobbyError(null);
+    setRoomClosedReason(null);
 
     const activeProfile = profileRef.current;
     if (isGuest || !activeProfile) {
@@ -121,14 +123,16 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
       roomRef,
       (docSnap) => {
         if (docSnap.exists()) {
-          const data = docSnap.data() as Room;
+          const data = { ...(docSnap.data() as Room), id: docSnap.id };
           if (data.status === 'closed') {
-            onLeaveRef.current();
+            setRoomClosedReason('Esta sala foi encerrada pelo anfitrião.');
+            setLoading(false);
             return;
           }
+          setRoomClosedReason(null);
           setRoom(data);
         } else {
-          onLeaveRef.current();
+          setRoomClosedReason('Esta sala não foi encontrada ou já foi removida.');
         }
         setLoading(false);
       },
@@ -144,7 +148,10 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
       membersRef,
       (querySnap) => {
         const playerList = sortRoomMembers(
-          querySnap.docs.map((d) => d.data() as RoomMember)
+          querySnap.docs.map((d) => {
+            const raw = d.data() as RoomMember;
+            return { ...raw, userId: raw.userId || d.id };
+          })
         );
         membersLoadedRef.current = true;
         setMembersLoaded(true);
@@ -154,13 +161,14 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
         if (amIMember) {
           wasMemberRef.current = true;
         } else if (
+          !querySnap.metadata.hasPendingWrites &&
           shouldLeaveLobbyOnMemberUpdate(
             wasMemberRef.current,
             amIMember,
             querySnap.docs.length
           )
         ) {
-          onLeaveRef.current();
+          setRoomClosedReason('Você foi removido da sala pelo anfitrião.');
         }
       },
       (error) => {
@@ -500,7 +508,47 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
     }
   };
 
+  if (roomClosedReason) {
+    return (
+      <div className="py-16 max-w-md mx-auto text-center">
+        <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-6 space-y-4">
+          <AlertCircle className="w-6 h-6 text-amber-500 mx-auto" />
+          <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+            {roomClosedReason}
+          </p>
+          <button
+            type="button"
+            onClick={onLeave}
+            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
+          >
+            Voltar para salas
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (loading || !room) {
+    if (!loading && lobbyError) {
+      return (
+        <div className="py-16 max-w-md mx-auto text-center">
+          <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-6 space-y-4">
+            <AlertCircle className="w-6 h-6 text-rose-500 mx-auto" />
+            <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              {lobbyError}
+            </p>
+            <button
+              type="button"
+              onClick={onLeave}
+              className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+            >
+              Voltar para salas
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="py-20 text-center space-y-3">
         <div className="w-7 h-7 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto" />

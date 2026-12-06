@@ -87,7 +87,10 @@ export const RoomsList: React.FC<RoomsListProps> = ({
       const unsubscribe = onSnapshot(
         q,
         (snapshot) => {
-          const roomDocs = snapshot.docs.map((docSnap) => docSnap.data() as Room);
+          const roomDocs = snapshot.docs.map((docSnap) => ({
+            ...(docSnap.data() as Room),
+            id: docSnap.id,
+          }));
           roomDocs.sort(
             (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
           );
@@ -123,18 +126,34 @@ export const RoomsList: React.FC<RoomsListProps> = ({
     setJoiningRoomId(room.id);
     try {
       const roomRef = doc(db, 'rooms', room.id);
-      const memberRef = doc(db, 'rooms', room.id, 'members', profile.uid);
+      const roomSnap = await getDoc(roomRef);
+
+      if (!roomSnap.exists() || roomSnap.data()?.status === 'closed') {
+        setRooms((prev) => prev.filter((item) => item.id !== room.id));
+        setJoinError(`A sala "${room.name}" já foi encerrada ou não existe mais.`);
+        setJoiningRoomId(null);
+        return;
+      }
+
+      const liveRoom = { ...(roomSnap.data() as Room), id: roomSnap.id };
+      if (liveRoom.hasPassword) {
+        setJoiningRoomId(null);
+        onJoinRoomClick(liveRoom.code);
+        return;
+      }
+
+      const memberRef = doc(db, 'rooms', liveRoom.id, 'members', profile.uid);
       const memberSnap = await getDoc(memberRef);
 
-      if (!memberSnap.exists() && room.playerCount >= room.maxPlayers) {
-        setJoinError(`A sala "${room.name}" atingiu o limite de ${room.maxPlayers} jogadores.`);
+      if (!memberSnap.exists() && liveRoom.playerCount >= liveRoom.maxPlayers) {
+        setJoinError(`A sala "${liveRoom.name}" atingiu o limite de ${liveRoom.maxPlayers} jogadores.`);
         setJoiningRoomId(null);
         return;
       }
 
       const memberPayload = buildRoomMemberPayload(
         profile,
-        room.hostId,
+        liveRoom.hostId,
         memberSnap.exists() ? memberSnap.data() : null
       );
 
@@ -151,7 +170,7 @@ export const RoomsList: React.FC<RoomsListProps> = ({
         }
       }
 
-      onSelectRoom(room.id);
+      onSelectRoom(liveRoom.id);
     } catch (err) {
       console.error('Error joining open room:', err);
       setJoinError('Não foi possível entrar na sala agora. Tente novamente.');

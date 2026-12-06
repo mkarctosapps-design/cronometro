@@ -2,7 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { isValidRoomCode } from '../utils/roomCode';
 import { db } from '../firebase/config';
-import { doc, getDoc, setDoc, updateDoc, increment } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  setDoc,
+  updateDoc,
+  increment,
+  where,
+} from 'firebase/firestore';
 import { Room } from '../types';
 import { buildRoomMemberPayload } from '../utils/roomHelpers';
 import { X, AlertCircle } from 'lucide-react';
@@ -57,8 +68,25 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
         return;
       }
 
-      const roomRef = doc(db, 'rooms', cleanCode);
-      const roomSnap = await getDoc(roomRef);
+      let targetRoomId = cleanCode;
+      let roomRef = doc(db, 'rooms', cleanCode);
+      let roomSnap = await getDoc(roomRef);
+
+      if (!roomSnap.exists()) {
+        const byCodeQuery = query(
+          collection(db, 'rooms'),
+          where('code', '==', cleanCode),
+          where('status', 'in', ['waiting', 'in_game']),
+          limit(1)
+        );
+        const byCodeSnap = await getDocs(byCodeQuery);
+        if (!byCodeSnap.empty) {
+          const matchedDoc = byCodeSnap.docs[0];
+          targetRoomId = matchedDoc.id;
+          roomRef = doc(db, 'rooms', targetRoomId);
+          roomSnap = matchedDoc;
+        }
+      }
 
       if (!roomSnap.exists()) {
         setErrorMessage(`A sala com código "${cleanCode}" não foi encontrada.`);
@@ -66,7 +94,7 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
         return;
       }
 
-      const roomData = roomSnap.data() as Room;
+      const roomData = { ...(roomSnap.data() as Room), id: targetRoomId };
 
       if (roomData.status === 'closed') {
         setErrorMessage('Esta sala foi encerrada pelo anfitrião.');
@@ -88,7 +116,7 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
         }
       }
 
-      const memberRef = doc(db, 'rooms', cleanCode, 'members', profile.uid);
+      const memberRef = doc(db, 'rooms', targetRoomId, 'members', profile.uid);
       const memberSnap = await getDoc(memberRef);
 
       if (!memberSnap.exists() && roomData.playerCount >= roomData.maxPlayers) {
@@ -116,7 +144,7 @@ export const JoinRoomModal: React.FC<JoinRoomModalProps> = ({
         }
       }
 
-      onJoined(cleanCode);
+      onJoined(targetRoomId);
       onClose();
     } catch (err) {
       console.error('Error joining room:', err);
