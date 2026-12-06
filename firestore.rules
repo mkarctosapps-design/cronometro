@@ -100,7 +100,8 @@ service cloud.firestore {
 
       // Subcollection for room players (members)
       match /members/{memberId} {
-        allow get, list: if isSignedIn() && isValidId(roomId) && isValidId(memberId);
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(memberId);
+        allow list: if isSignedIn() && isValidId(roomId);
 
         allow create: if isSignedIn()
           && isValidId(memberId)
@@ -108,14 +109,14 @@ service cloud.firestore {
           && incoming().userId == request.auth.uid
           && incoming().status in ['ready', 'not_ready', 'playing'];
 
-        allow update: if isSignedIn() && isValidId(memberId) && (
+        allow update: if isSignedIn() && isValidId(roomId) && isValidId(memberId) && (
           // Member can toggle their own status or update heartbeat
           (memberId == request.auth.uid && incoming().userId == request.auth.uid) ||
           // Host can update member status
           isRoomHost(roomId)
         );
 
-        allow delete: if isSignedIn() && isValidId(memberId) && (
+        allow delete: if isSignedIn() && isValidId(roomId) && isValidId(memberId) && (
           // Member can leave room
           memberId == request.auth.uid ||
           // Host can kick member
@@ -125,7 +126,8 @@ service cloud.firestore {
 
       // Real-time match state subcollection
       match /matches/{matchId} {
-        allow get, list: if isSignedIn() && isValidId(roomId) && isValidId(matchId) && isRoomMember(roomId);
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(matchId);
+        allow list: if isSignedIn() && isValidId(roomId) && isRoomMember(roomId);
 
         allow create: if isSignedIn()
           && isValidId(roomId)
@@ -143,7 +145,7 @@ service cloud.firestore {
         allow update: if isSignedIn()
           && isValidId(roomId)
           && isValidId(matchId)
-          && isRoomMember(roomId)
+          && (isRoomMember(roomId) || isRoomHost(roomId))
           && incoming().gameId == existing().gameId
           && incoming().phase in ['waiting_turn', 'running_turn', 'finished']
           && incoming().playerOrder is list
@@ -157,7 +159,8 @@ service cloud.firestore {
 
       // Server-timestamped turns subcollection (anti-cheat validation)
       match /turns/{turnId} {
-        allow get, list: if isSignedIn() && isValidId(roomId) && isValidId(turnId) && isRoomMember(roomId);
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(turnId) && isRoomMember(roomId);
+        allow list: if isSignedIn() && isValidId(roomId) && isRoomMember(roomId);
 
         allow create: if isSignedIn()
           && isValidId(roomId)

@@ -9,6 +9,7 @@ import {
   updateDoc,
   onSnapshot,
   serverTimestamp,
+  getDoc,
   getDocFromServer,
   Timestamp,
 } from 'firebase/firestore';
@@ -99,6 +100,8 @@ export const StopInTime: React.FC<GameModuleProps> = ({
   const [matchPointsRecorded, setMatchPointsRecorded] = useState<string | null>(null);
   const [matchLoadError, setMatchLoadError] = useState<string | null>(null);
   const [loadingTimedOut, setLoadingTimedOut] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [isReloading, setIsReloading] = useState(false);
 
   const startPerfRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
@@ -121,11 +124,45 @@ export const StopInTime: React.FC<GameModuleProps> = ({
     const init = buildInitialRef.current(0);
     try {
       await setDoc(matchRef, init);
+      setMatch(init);
+      setLoadingTimedOut(false);
     } catch (err) {
       console.error('Failed to initialize match doc:', err);
       setMatchLoadError('Não foi possível criar os dados da partida no servidor.');
     }
   }, [isGuestMode, isHost, room.id]);
+
+  const fetchMatchOnce = useCallback(async (): Promise<boolean> => {
+    if (isGuestMode) return false;
+    const matchRef = doc(db, 'rooms', room.id, 'matches', 'current');
+    try {
+      let snap;
+      try {
+        snap = await getDocFromServer(matchRef);
+      } catch {
+        snap = await getDoc(matchRef);
+      }
+      if (snap.exists()) {
+        setLoadingTimedOut(false);
+        setMatchLoadError(null);
+        setMatch(snap.data() as StopInTimeMatchState);
+        return true;
+      }
+    } catch (err) {
+      console.warn('Direct match fetch warning:', err);
+    }
+    return false;
+  }, [isGuestMode, room.id]);
+
+  const handleManualReload = async () => {
+    setIsReloading(true);
+    setMatchLoadError(null);
+    const found = await fetchMatchOnce();
+    if (!found) {
+      setReloadNonce((n) => n + 1);
+    }
+    setIsReloading(false);
+  };
 
   useEffect(() => {
     if (isGuestMode) {
@@ -133,17 +170,23 @@ export const StopInTime: React.FC<GameModuleProps> = ({
       return;
     }
 
+    let cancelled = false;
+    let resolved = false;
     setMatchLoadError(null);
     setLoadingTimedOut(false);
     const timeoutId = window.setTimeout(() => {
-      setLoadingTimedOut(true);
-    }, 6000);
+      if (!cancelled && !resolved) {
+        setLoadingTimedOut(true);
+      }
+    }, 4500);
 
     const matchRef = doc(db, 'rooms', room.id, 'matches', 'current');
     const unsub = onSnapshot(
       matchRef,
       async (snap) => {
+        if (cancelled) return;
         if (snap.exists()) {
+          resolved = true;
           window.clearTimeout(timeoutId);
           setLoadingTimedOut(false);
           setMatchLoadError(null);
@@ -153,19 +196,43 @@ export const StopInTime: React.FC<GameModuleProps> = ({
         }
       },
       (err) => {
+        if (cancelled) return;
         console.error('Match listener error:', err);
         window.clearTimeout(timeoutId);
         setMatchLoadError(
-          'Permissão negada ou falha de sincronização ao carregar a partida. Volte ao lobby e entre novamente.'
+          'Permissão negada ou falha de sincronização ao carregar a partida. Tente recarregar ou volte ao lobby.'
         );
       }
     );
 
+    // Direct one-time fetch + brief retry in case snapshot propagation lags for non-host clients
+    let retryCount = 0;
+    const tryDirectFetch = async () => {
+      if (cancelled || resolved) return;
+      const found = await fetchMatchOnce();
+      if (found) {
+        resolved = true;
+        window.clearTimeout(timeoutId);
+      }
+    };
+    void tryDirectFetch();
+
+    const retryInterval = window.setInterval(() => {
+      retryCount += 1;
+      if (cancelled || resolved || retryCount > 3) {
+        window.clearInterval(retryInterval);
+        return;
+      }
+      void tryDirectFetch();
+    }, 1500);
+
     return () => {
+      cancelled = true;
       window.clearTimeout(timeoutId);
+      window.clearInterval(retryInterval);
       unsub();
     };
-  }, [isGuestMode, room.id, isHost, ensureHostMatchDoc]);
+  }, [isGuestMode, room.id, isHost, ensureHostMatchDoc, fetchMatchOnce, reloadNonce]);
 
   useEffect(() => {
     if (isGuestMode) return;
@@ -718,13 +785,22 @@ export const StopInTime: React.FC<GameModuleProps> = ({
               {matchLoadError || 'A partida está demorando mais que o esperado para sincronizar.'}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleManualReload}
+                disabled={isReloading}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isReloading ? 'animate-spin' : ''}`} />
+                {isReloading ? 'Recarregando...' : 'Recarregar partida'}
+              </button>
               {isHost && (
                 <button
                   type="button"
                   onClick={ensureHostMatchDoc}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-xs font-semibold cursor-pointer"
                 >
-                  Tentar iniciar novamente
+                  Recriar partida
                 </button>
               )}
               <button
@@ -852,7 +928,7 @@ export const StopInTime: React.FC<GameModuleProps> = ({
 
             {match.playerOrder.map((uid) => {
               const m = members.find((item) => item.userId === uid);
-              if (!m) return null;
+              const displayName = m?.displayName || (uid === currentUser.uid ? currentUser.displayName : 'Jogador');
               const isWinner = uid === match.winnerUid;
               const hits = match.hitsByUid[uid] || 0;
               const earned = calculateStopInTimePoints(isWinner, hits, match.timerMode);
@@ -861,15 +937,15 @@ export const StopInTime: React.FC<GameModuleProps> = ({
                 <div key={uid} className="px-4 py-3 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <AvatarWithFrame
-                      avatarUrl={m.avatarUrl}
-                      displayName={m.displayName}
-                      frame={m.avatarFrame}
-                      level={m.level}
+                      avatarUrl={m?.avatarUrl || ''}
+                      displayName={displayName}
+                      frame={m?.avatarFrame || 'bronze'}
+                      level={m?.level || 1}
                       size="sm"
                     />
                     <div>
                       <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 block">
-                        {m.displayName} {uid === currentUser.uid && '(Você)'}
+                        {displayName} {uid === currentUser.uid && '(Você)'}
                       </span>
                       <span className="text-xs text-zinc-500">
                         {isWinner ? 'Vencedor' : 'Eliminado'} · {hits} acerto(s)

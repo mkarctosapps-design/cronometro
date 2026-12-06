@@ -57,11 +57,13 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
   const wasMemberRef = useRef(false);
   const autoJoinAttemptedRef = useRef(false);
   const membersLoadedRef = useRef(false);
+  const [membersLoaded, setMembersLoaded] = useState(false);
 
   useEffect(() => {
     wasMemberRef.current = false;
     autoJoinAttemptedRef.current = false;
     membersLoadedRef.current = false;
+    setMembersLoaded(false);
     setLobbyError(null);
 
     const activeProfile = profileRef.current;
@@ -108,6 +110,8 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
       ];
       setRoom((prev) => (prev && prev.id === roomId ? prev : demoRoom));
       setMembers((prev) => (prev.length > 0 ? prev : demoMembers));
+      membersLoadedRef.current = true;
+      setMembersLoaded(true);
       setLoading(false);
       return;
     }
@@ -143,6 +147,7 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
           querySnap.docs.map((d) => d.data() as RoomMember)
         );
         membersLoadedRef.current = true;
+        setMembersLoaded(true);
         setMembers(playerList);
 
         const amIMember = playerList.some((m) => m.userId === activeProfile.uid);
@@ -160,6 +165,8 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
       },
       (error) => {
         console.error('Members listener error:', error);
+        membersLoadedRef.current = true;
+        setMembersLoaded(true);
         setLobbyError('Erro ao carregar a lista de jogadores da sala.');
       }
     );
@@ -371,7 +378,7 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
         // Ignore if previous match doc did not exist
       }
 
-      if (room.selectedGameId === 'stop-in-time') {
+      if ((room.selectedGameId || 'stop-in-time') === 'stop-in-time') {
         const initialMatch = buildInitialStopInTimeMatch(room, members, profile.uid);
         await setDoc(matchRef, initialMatch);
       }
@@ -503,6 +510,43 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({ roomId, onLeave }) => {
   }
 
   if (room.status === 'in_game' && selectedGame?.component && profile) {
+    if (!isGuest && (!membersLoaded || !myMember)) {
+      if (membersLoaded && !myMember && lobbyError) {
+        return (
+          <div className="py-16 max-w-md mx-auto text-center">
+            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] p-6 space-y-4">
+              <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                {lobbyError}
+              </p>
+              <button
+                type="button"
+                onClick={onLeave}
+                className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              >
+                Voltar para salas
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="py-20 text-center space-y-3">
+          <div className="w-7 h-7 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-zinc-500">
+            {membersLoaded ? 'Entrando na partida...' : 'Sincronizando jogadores da partida...'}
+          </p>
+          <button
+            type="button"
+            onClick={handleLeaveRoom}
+            className="mt-2 px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+          >
+            Sair da sala
+          </button>
+        </div>
+      );
+    }
+
     const GameComponent = selectedGame.component;
     return (
       <GameComponent
